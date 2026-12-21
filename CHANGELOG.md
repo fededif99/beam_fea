@@ -6,6 +6,17 @@ The format follows [Semantic Versioning](https://semver.org). Because `beam_fea/
 
 ---
 
+## [v1.1.1] - 2026-12-21
+
+- **Bugfix (Stress Recovery)**: Fixed `StressEngine.calculate()` to use exact cross-section properties (`A`, `I_y`, `t_yz`, `Q_yz`, via `parent_section`) for isotropic beams instead of a solid rectangular laminate wrapper, populate 2D principal stresses (`sigma_1`, `sigma_2`), and avoid writing `solver.laminate_results` for isotropic models (`post_processing.py`).
+- **Bugfix (Peak Summary)**: Fixed `ResultsEngine.get_peak_summary()` to evaluate isotropic failure criteria (`VonMisesCriterion`, `TrescaCriterion`, `MaxPrincipalStressCriterion`) using actual peak stress components (`sigma_x`, `tau_xy`) on the critical element instead of defaulting to composite Tsai-Wu (`post_processing.py`).
+- **Bugfix (Composites)**: Fixed `Laminate.get_sectional_stiffness()` narrow-beam coupling stiffness to invert the exact 2×2 `[a11, b11; b11, d11]` compliance sub-matrix (`composites.py`).
+- **Physics (Rotatory Inertia)**: Added exact through-thickness rotatory inertia $\int \rho(z) z^2 \, dA$ via `get_rotatory_inertia()` for sandwich/hybrid laminates and isotropic materials (`composites.py`, `materials.py`, `properties.py`, `assembly.py`, `element_matrices.py`).
+- **Bugfix (Cross-Sections)**: Fixed `RectangularSection` St. Venant torsion constant $J$ (removed extra `/ 3`, ordered `max/min` dimensions), `BoxSection` mid-plane perimeter, and `CChannelSection.get_stress_profile()` centroid alignment (`cross_sections.py`).
+- **Bugfix (Angled Loads)**: Added global-to-local rotation for coordinate-based `PointLoad(x=...)` and `ConcentratedMoment(x=...)` on inclined elements (`loads.py`).
+- **UX & Docs**: Added 2D planar analysis warnings for asymmetric `LSection` and `CChannelSection` (`properties.py`), corrected mass density docstrings to `tonne/mm³` / `tonne/mm` (`materials.py`, `element_matrices.py`), and documented Timoshenko equivalent nodal load note (`element_matrices.py`).
+- **Tests**: Added `tests/test_physics_accuracy.py` (10 quantitative analytical checks); total test suite: **181 passing**.
+
 ## [v1.1.0] - 2026-12-21
 
 - **Bug Fixes**: Applied global-to-local direction cosine transformation for distributed loads on angled elements (`loads.py`, `post_processing.py`); fixed dense boundary condition coupling subtraction (`boundary_conditions.py`); corrected C-channel centroid and thin-walled box torsional constant (`cross_sections.py`).

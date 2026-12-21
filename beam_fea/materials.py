@@ -109,9 +109,13 @@ class Material:
         Returns:
         --------
         rho_lin : float
-            Linear mass density (kg/mm)
+            Linear mass density (tonne/mm in N-mm-s-MPa units)
         """
         return self.rho * section.A
+
+    def get_rotatory_inertia(self, section) -> float:
+        """Calculate rotatory mass moment of inertia per unit length (ρ·I_y)."""
+        return self.rho * section.Iy
 
     def __str__(self):
         return (f"Material: {self.name}\n"

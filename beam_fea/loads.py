@@ -106,29 +106,41 @@ class PointLoad(Load):
             dx = p2 - p1
             length_sq = float(np.dot(dx, dx))
             L = np.sqrt(length_sq)
-            if length_sq > 0:
-                vec = np.zeros_like(dx)
-                vec[0] = self.x - p1[0]
-                t = np.dot(vec, dx) / length_sq
-                xi = np.clip(t, 0.0, 1.0)
+            if abs(dx[0]) > 1e-12:
+                xi = float(np.clip((self.x - p1[0]) / dx[0], 0.0, 1.0))
             else:
                 xi = 0.0
-            
-            # Axial (linear shape functions)
-            F[3 * node1] += self.fx * (1 - xi)
-            F[3 * node2] += self.fx * xi
-            
-            # Transverse (Hermite shape functions)
+
+            c = dx[0] / L if L > 0 else 1.0
+            s = dx[1] / L if L > 0 else 0.0
+
+            # Rotate global (fx, fy) to local element frame
+            fx_loc = c * self.fx + s * self.fy
+            fy_loc = -s * self.fx + c * self.fy
+
+            # Axial (linear shape functions) in local frame
+            fx1_l = fx_loc * (1.0 - xi)
+            fx2_l = fx_loc * xi
+
+            # Transverse (Hermite shape functions) in local frame
             N = np.array([
                 1 - 3*xi**2 + 2*xi**3,
                 L * (xi - 2*xi**2 + xi**3),
                 3*xi**2 - 2*xi**3,
                 L * (-xi**2 + xi**3)
             ])
-            F[3 * node1 + 1] += self.fy * N[0]
-            F[3 * node1 + 2] += self.fy * N[1]
-            F[3 * node2 + 1] += self.fy * N[2]
-            F[3 * node2 + 2] += self.fy * N[3]
+            fy1_l = fy_loc * N[0]
+            m1_l = fy_loc * N[1]
+            fy2_l = fy_loc * N[2]
+            m2_l = fy_loc * N[3]
+
+            # Rotate local equivalent nodal forces back to global frame
+            F[3 * node1] += c * fx1_l - s * fy1_l
+            F[3 * node1 + 1] += s * fx1_l + c * fy1_l
+            F[3 * node1 + 2] += m1_l
+            F[3 * node2] += c * fx2_l - s * fy2_l
+            F[3 * node2 + 1] += s * fx2_l + c * fy2_l
+            F[3 * node2 + 2] += m2_l
             
         return F
     
@@ -187,13 +199,13 @@ class ConcentratedMoment(Load):
             dx = p2 - p1
             length_sq = float(np.dot(dx, dx))
             L = np.sqrt(length_sq)
-            if length_sq > 0:
-                vec = np.zeros_like(dx)
-                vec[0] = self.x - p1[0]
-                t = np.dot(vec, dx) / length_sq
-                xi = np.clip(t, 0.0, 1.0)
+            if abs(dx[0]) > 1e-12:
+                xi = float(np.clip((self.x - p1[0]) / dx[0], 0.0, 1.0))
             else:
                 xi = 0.0
+
+            c = dx[0] / L if L > 0 else 1.0
+            s = dx[1] / L if L > 0 else 0.0
             
             # Shape function derivatives: dNi/dx = dNi/dxi * (1/L)
             dN = np.array([
@@ -202,9 +214,13 @@ class ConcentratedMoment(Load):
                 (6*xi - 6*xi**2) / L,
                 -2*xi + 3*xi**2
             ])
-            F[3 * node1 + 1] += self.mz * dN[0]
+            fy1_l = self.mz * dN[0]
+            fy2_l = self.mz * dN[2]
+            F[3 * node1] += -s * fy1_l
+            F[3 * node1 + 1] += c * fy1_l
             F[3 * node1 + 2] += self.mz * dN[1]
-            F[3 * node2 + 1] += self.mz * dN[2]
+            F[3 * node2] += -s * fy2_l
+            F[3 * node2 + 1] += c * fy2_l
             F[3 * node2 + 2] += self.mz * dN[3]
             
         return F

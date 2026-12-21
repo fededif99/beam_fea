@@ -138,6 +138,7 @@ class Laminate:
         self.A_shear = np.zeros((2, 2))
         self.total_thickness = 0.0
         self._rho_avg = 0.0
+        self._rho_I_per_width = 0.0
         
         if self.plies:
             self._calculate_properties()
@@ -177,6 +178,7 @@ class Laminate:
         dz = z[1:] - z[:-1]
         dz2 = z[1:]**2 - z[:-1]**2
         dz3 = z[1:]**3 - z[:-1]**3
+        self._rho_I_per_width = float(np.sum(rhos * dz3) / 3.0)
 
         # Vectorized Qbar construction
         theta = np.radians(angles)
@@ -332,18 +334,17 @@ class Laminate:
 
         Theory
         ------
-        **Narrow beam** (free transverse edges → N_y = 0):
-        Effective stiffnesses are derived from the full 6×6 ABD compliance
-        [a, b; c, d] = [A B; B^T D]^{-1}, NOT from A/B/D directly.
-        This correctly captures how the stress-free lateral edge modifies coupling:
+        **Narrow beam** (free transverse edges → N_y = M_y = N_xy = M_xy = 0):
+        Effective stiffnesses are derived by inverting the 2×2 axial-bending
+        compliance sub-matrix [[a11, b11], [b11, d11]] of [ABD]^{-1}, where
+        det = a11*d11 - b11^2:
 
-          EA_eff = width / a11     where a11 = ABD_inv[0, 0]  (axial compliance)
-          EI_eff = width / d11     where d11 = ABD_inv[3, 3]  (bending compliance)
-          ES_eff = -a13 * width    where a13 = ABD_inv[0, 3]  (coupling compliance)
+          EA_eff = width * d11 / det
+          EI_eff = width * a11 / det
+          ES_eff = -width * b11 / det
 
-        For symmetric laminates ([B] = 0) a13 = 0 → ES_eff = 0 as expected.
-        Using B[0,0] directly overestimates coupling for asymmetric narrow beams
-        because it ignores the free-edge constraint on N_y (sigma_y = 0).
+        For symmetric laminates ([B] = 0) b11 = 0 → ES_eff = 0, EA_eff = width/a11,
+        and EI_eff = width/d11 as expected.
 
         **Wide beam** (constrained transverse edges → ε_y = 0, plate-strip):
         Stiffness terms are used directly:
@@ -365,13 +366,13 @@ class Laminate:
                 ABD_inv = np.linalg.inv(self.ABD)
                 a11 = ABD_inv[0, 0]   # axial compliance
                 d11 = ABD_inv[3, 3]   # bending compliance
-                a13 = ABD_inv[0, 3]   # extension-bending coupling compliance
-                if abs(a11) < 1e-30 or abs(d11) < 1e-30:
-                    raise np.linalg.LinAlgError("Near-singular compliance")
-                EA = width / a11
-                EI = width / d11
-                # a13 < 0 for laminates where tension induces hogging (positive curvature)
-                ES = -a13 * width
+                b11 = ABD_inv[0, 3]   # extension-bending coupling compliance
+                det = a11 * d11 - b11**2
+                if abs(det) < 1e-30:
+                    raise np.linalg.LinAlgError("Near-singular narrow-beam compliance submatrix")
+                EA = width * d11 / det
+                EI = width * a11 / det
+                ES = -width * b11 / det
             except np.linalg.LinAlgError:
                 # Fallback for degenerate laminates
                 EA = self.A[0, 0] * width
@@ -392,6 +393,11 @@ class Laminate:
         """Calculate mass per unit length for the laminate."""
         width = section.z_right - section.z_left
         return self.rho * width * self.total_thickness
+
+    def get_rotatory_inertia(self, section) -> float:
+        """Calculate exact through-thickness rotatory inertia ∫ρ(z) z² dA."""
+        width = section.z_right - section.z_left
+        return self._rho_I_per_width * width
 
     def __str__(self):
         res = f"Laminate: {self.name}\n"

@@ -20,7 +20,14 @@
 
 ## 📅 Version History
 
-### Latest Version: v1.1.0 *(2026-12-21)*
+### Latest Version: v1.1.1 *(2026-12-21)*
+
+- **Physics & Stress Recovery**: Fixed isotropic stress recovery for non-rectangular sections (`I-beam`, `T-beam`, `Box`, `Circle`, `Channel`, `L`), populated 2D principal stresses, and fixed isotropic `ResultsEngine.get_peak_summary()` failure criterion evaluation.
+- **Composites & Rotatory Inertia**: Fixed narrow asymmetric laminate 2×2 compliance inversion (`EA`, `EI`, `ES`) and added exact through-thickness rotatory inertia $\int \rho(z) z^2 \, dA$ for sandwich/hybrid laminates.
+- **Sections & Angled Loads**: Fixed `RectangularSection` and `BoxSection` torsion constants, `CChannelSection.get_stress_profile()` centroid, and global-to-local rotation for `PointLoad(x=...)` and `ConcentratedMoment(x=...)`.
+- **Tests & Warnings**: Added asymmetric section 2D planar warnings, corrected N-mm-s-MPa density docstrings (`tonne/mm³`), and expanded test suite to **181 passing tests** (`tests/test_physics_accuracy.py`).
+
+### v1.1.0 *(2026-12-21)*
 
 - **Bug Fixes**: Resolved angled element distributed load transformation bug in `loads.py` and `post_processing.py`; fixed dense boundary condition coupling subtraction in `boundary_conditions.py`; corrected C-channel centroid and thin-walled box torsional constant in `cross_sections.py`.
 - **Performance**: Converted `mesh.py` mesh generation to $O(N)$ pre-allocated array assignment; removed redundant SVD condition-number check from the dense static solver; added memoization to cross-section property evaluations and peak summary caching.

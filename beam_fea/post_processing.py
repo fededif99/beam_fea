@@ -455,7 +455,7 @@ class StressEngine:
         return ply_stresses
 
     @staticmethod
-    def _interpolate_stress_grid(ply_stresses, mask, Y, indices, sigma_a, sigma_b, tau_s, sigma_vm):
+    def _interpolate_stress_grid(ply_stresses, mask, Y, indices, sigma_a, sigma_b, tau_s, sigma_vm, sigma_1=None, sigma_2=None):
         """Map ply stresses back to 2D Y-Z grid via through-thickness interpolation."""
         for idx_in_sub, global_idx in enumerate(indices):
             for ply_info in ply_stresses:
@@ -483,6 +483,15 @@ class StressEngine:
                               t_top * 2 * y_rel * (y_rel - 0.5))
                 tau_s[global_idx, mask_ply] = tau_interp
 
+                if sigma_1 is not None:
+                    s1_bot = ply_info['local_bot'][idx_in_sub, 0]
+                    s1_top = ply_info['local_top'][idx_in_sub, 0]
+                    sigma_1[global_idx, mask_ply] = s1_bot + (s1_top - s1_bot) * y_rel
+                if sigma_2 is not None:
+                    s2_bot = ply_info['local_bot'][idx_in_sub, 1]
+                    s2_top = ply_info['local_top'][idx_in_sub, 1]
+                    sigma_2[global_idx, mask_ply] = s2_bot + (s2_top - s2_bot) * y_rel
+
                 s_x_grid = sig_a_val + (sb_bot + (sb_top - sb_bot) * y_rel)
                 s_y_grid = ply_info['sigma_bot'][idx_in_sub, 1]
                 t_xy_grid = ply_info['sigma_bot'][idx_in_sub, 2]
@@ -494,6 +503,9 @@ class StressEngine:
 
     @staticmethod
     def calculate(solver, num_x_points: int = None, num_y_points: int = 20, num_z_points: int = 20) -> dict:
+        if hasattr(solver, 'laminate_results'):
+            delattr(solver, 'laminate_results')
+
         forces = solver.calculate_internal_forces(num_x_points)
         x_positions = forces['positions']
         N_x = forces['axial_forces']
@@ -528,35 +540,58 @@ class StressEngine:
                 profile_cache[sec_id] = StressEngine._get_section_profile(sec, Y, Z)
             mask, t_yz, Q_yz = profile_cache[sec_id]
 
-            lam = StressEngine._normalize_to_laminate(mat, sec)
-            width = sec.z_right - sec.z_left
+            is_composite = hasattr(mat, 'plies')
+            if not is_composite:
+                sig_a_1d = N_x[indices] / sec.A
+                q_over_it = np.zeros_like(Y, dtype=float)
+                valid_t = mask & (t_yz > 1e-12)
+                q_over_it[valid_t] = Q_yz[valid_t] / (sec.Iy * t_yz[valid_t])
 
-            N_sub = N_x[indices] / width
-            M_sub = M_x[indices] / width
-            V_sub = V_x[indices]
+                y_masked = Y[mask]
+                q_over_it_masked = q_over_it[mask]
+                for k, idx_global in enumerate(indices):
+                    sa = sig_a_1d[k]
+                    sb = -M_x[idx_global] * y_masked / sec.Iy
+                    txy = V_x[idx_global] * q_over_it_masked
+                    sx = sa + sb
 
-            d_load = element_dist_loads.get(eid, (0.0, 0.0, 0.0, 0.0))
-            wx_avg = (d_load[2] + d_load[3]) / 2.0
+                    sigma_a[idx_global, mask] = sa
+                    sigma_b[idx_global, mask] = sb
+                    tau_s[idx_global, mask] = txy
+                    sigma_vm[idx_global, mask] = np.sqrt(sx**2 + 3.0 * txy**2)
 
-            strains_mid, dstrains_dx = StressEngine._compute_midplane_kinematics(
-                lam, N_sub, M_sub, V_sub, wx_avg, width, len(indices)
-            )
+                    half_sx = 0.5 * sx
+                    radius = np.sqrt(half_sx**2 + txy**2)
+                    sigma_1[idx_global, mask] = half_sx + radius
+                    sigma_2[idx_global, mask] = half_sx - radius
+            else:
+                width = sec.z_right - sec.z_left
+                N_sub = N_x[indices] / width
+                M_sub = M_x[indices] / width
+                V_sub = V_x[indices]
 
-            ply_stresses = StressEngine._compute_ply_stresses(
-                lam, strains_mid, dstrains_dx, len(indices)
-            )
+                d_load = element_dist_loads.get(eid, (0.0, 0.0, 0.0, 0.0))
+                wx_avg = (d_load[2] + d_load[3]) / 2.0
 
-            StressEngine._interpolate_stress_grid(
-                ply_stresses, mask, Y, indices, sigma_a, sigma_b, tau_s, sigma_vm
-            )
+                strains_mid, dstrains_dx = StressEngine._compute_midplane_kinematics(
+                    mat, N_sub, M_sub, V_sub, wx_avg, width, len(indices)
+                )
 
-            if not hasattr(solver, 'laminate_results'):
-                solver.laminate_results = {}
-            solver.laminate_results[eid] = {
-                'ply_data': ply_stresses,
-                'strains_mid': strains_mid,
-                'x_positions': x_positions[indices]
-            }
+                ply_stresses = StressEngine._compute_ply_stresses(
+                    mat, strains_mid, dstrains_dx, len(indices)
+                )
+
+                StressEngine._interpolate_stress_grid(
+                    ply_stresses, mask, Y, indices, sigma_a, sigma_b, tau_s, sigma_vm, sigma_1, sigma_2
+                )
+
+                if not hasattr(solver, 'laminate_results'):
+                    solver.laminate_results = {}
+                solver.laminate_results[eid] = {
+                    'ply_data': ply_stresses,
+                    'strains_mid': strains_mid,
+                    'x_positions': x_positions[indices]
+                }
 
         return {
             'x': x_positions, 'y': Y, 'z': Z, 'mask': mask,
@@ -635,8 +670,9 @@ class StressEngine:
 
     @staticmethod
     def _get_section_profile(sec, Y, Z):
+        target = getattr(sec, 'parent_section', None) or sec
         try:
-            return sec.get_stress_profile(Y, Z)
+            return target.get_stress_profile(Y, Z)
         except AttributeError:
             y_top = sec.y_top if sec.y_top is not None else np.sqrt(sec.A)/2
             y_bot = sec.y_bottom if sec.y_bottom is not None else -np.sqrt(sec.A)/2
@@ -772,18 +808,15 @@ class ResultsEngine:
             'max_principal': MaxPrincipalStressCriterion
         }
 
-        # Resolve yield strength for the critical element
-        # (Using the station corresponding to peak von mises)
-        # For simplicity in this summary, we check material 0 as default if station id lookup is complex
-        mat = solver.properties.get_material(0)
-
+        has_laminates = bool(getattr(solver, 'laminate_results', None))
         final_sf = float('inf')
 
-        if hasattr(solver, 'laminate_results'):
+        if has_laminates:
             # Workflow A: Composite/Laminate Beam
             # Return SF based strictly on the user-selected failure_criterion
             sf_key = f'min_sf_{failure_criterion}'
-            if failure_criterion == 'max_stress': sf_key = 'min_sf_max'
+            if failure_criterion == 'max_stress':
+                sf_key = 'min_sf_max'
 
             for eid, data in solver.laminate_results.items():
                 for ply in data['ply_data']:
@@ -792,20 +825,33 @@ class ResultsEngine:
                         final_sf = sf_ply
         else:
             # Workflow B: Isotropic (Metal) Beam
-            # Evaluate the user-selected criterion for the peak stress station
-            if failure_criterion in ISO_CRITERIA:
-                crit_cls = ISO_CRITERIA[failure_criterion]
-                # principal strengths fallback
-                yield_s = getattr(mat, 'yield_strength', 250.0) or 250.0
-                crit = crit_cls(yield_strength=yield_s)
-                res = crit.evaluate(sigma_x=vm_peak) # simplified evaluate for peak VM
-                final_sf = float(res['SF'])
+            # Determine element owning the peak Von Mises station
+            peak_eid = 0
+            try:
+                num_x = len(stresses['x'])
+                eval_plan = StationEvaluator.get_evaluation_plan(solver, num_x)
+                for eid, idxs in eval_plan['points_by_element'].items():
+                    if max_vm_idx[0] in idxs:
+                        peak_eid = eid
+                        break
+            except Exception:
+                peak_eid = 0
+
+            mat = solver.properties.get_material(peak_eid)
+            yield_s = getattr(mat, 'yield_strength', 250.0) or 250.0
+            sx_peak = float(stresses['axial'][max_vm_idx] + stresses['bending'][max_vm_idx])
+            txy_peak = float(stresses['shear'][max_vm_idx])
+
+            if failure_criterion == 'tresca':
+                crit = TrescaCriterion(yield_strength=yield_s)
+            elif failure_criterion == 'max_principal':
+                ult_s = getattr(mat, 'ultimate_strength', None) or yield_s
+                crit = MaxPrincipalStressCriterion(Ftu=ult_s, Fcu=ult_s)
             else:
-                # Default to Von Mises if a composite criterion is requested for a metal beam
-                yield_s = getattr(mat, 'yield_strength', 250.0) or 250.0
+                # Default to Von Mises for isotropic beams
                 crit = VonMisesCriterion(yield_strength=yield_s)
-                res = crit.evaluate(sigma_x=vm_peak)
-                final_sf = float(res['SF'])
+            res = crit.evaluate(sigma_x=sx_peak, sigma_y=0.0, tau_xy=txy_peak)
+            final_sf = float(res['SF'])
 
         worst_mos = float(final_sf - 1.0)
         

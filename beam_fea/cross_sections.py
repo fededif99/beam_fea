@@ -173,7 +173,8 @@ class RectangularSection(CrossSection):
         A = b * h
         Iy = (b * h**3) / 12  # Major axis
         Iz = (h * b**3) / 12        # Minor axis
-        J = (b * h**3) / 3 * (1/3 - 0.21*(h/b)*(1 - h**4/(12*b**4)))  # Torsion
+        a, b_min = max(b, h), min(b, h)
+        J = a * (b_min**3) * (1.0 / 3.0 - 0.21 * (b_min / a) * (1.0 - (b_min**4) / (12.0 * a**4)))  # St. Venant torsion
         Sy = Iy / (h/2)
         Sz = Iz / (b/2)
         
@@ -606,7 +607,7 @@ class BoxSection(CrossSection):
         
         # Torsional constant for thin-walled box
         Am = (B - t) * (H - t)  # Mean area (mid-plane)
-        perimeter = 2*(B + H)
+        perimeter = 2.0 * ((B - t) + (H - t))  # Mid-plane perimeter
         J = (4 * Am**2 * t) / perimeter
         
         Sy = Iy / (H/2.0)
@@ -731,7 +732,7 @@ class CChannelSection(CrossSection):
         
         A_flange = bf * tf
         A_web = tw * (h - 2.0*tf)
-        x_bar = (2.0*A_flange*(bf/2.0) + A_web*0) / (2.0*A_flange + A_web)
+        x_bar = (2.0 * A_flange * (bf / 2.0) + A_web * (tw / 2.0)) / (2.0 * A_flange + A_web)
         
         is_top_flange = (y > h/2.0 - tf) & (y <= h/2.0) & (z >= -x_bar) & (z <= bf - x_bar)
         is_bot_flange = (y < -h/2.0 + tf) & (y >= -h/2.0) & (z >= -x_bar) & (z <= bf - x_bar)

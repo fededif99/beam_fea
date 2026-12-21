@@ -137,8 +137,13 @@ class AssemblyEngine:
                 fac = 1.0 / (1.0 + phi)
                 p = phi
                 r_sq = np.zeros(num_elements)
-                mask = (EA > 0)
-                r_sq[mask] = EI[mask] / (EA[mask] * L[mask]**2)
+                rho_I = getattr(properties, 'rho_I', None)
+                if rho_I is not None:
+                    mask = (m > 0) & (L > 0)
+                    r_sq[mask] = rho_I[mask] / (m[mask] * L[mask]**2)
+                else:
+                    mask = (EA > 0) & (L > 0)
+                    r_sq[mask] = EI[mask] / (EA[mask] * L[mask]**2)
                 m_r = m * r_sq
 
                 # Translational

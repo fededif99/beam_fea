@@ -51,6 +51,7 @@ class PropertySet:
         self.ES = None
         self.GA_s = None
         self.rho_lin = None
+        self.rho_I = None
 
         # If initialized with arguments, add them as the first assignment
         if material is not None or section is not None:
@@ -111,6 +112,10 @@ class PropertySet:
         self.ES = np.zeros(num_elements)
         self.GA_s = np.zeros(num_elements)
         self.rho_lin = np.zeros(num_elements)
+        self.rho_I = np.zeros(num_elements)
+        warned_asymmetric_types = set()
+
+        from .cross_sections import LSection, CChannelSection
         
         for i in range(num_elements):
             mat = self._mat_map[i]
@@ -122,6 +127,25 @@ class PropertySet:
             self.ES[i] = stiff['ES']
             self.GA_s[i] = stiff['GA_s'] * sec.shear_factor
             self.rho_lin[i] = mat.get_linear_density(sec)
+            self.rho_I[i] = mat.get_rotatory_inertia(sec)
+
+            parent_sec = getattr(sec, 'parent_section', sec)
+            if isinstance(parent_sec, LSection) and 'LSection' not in warned_asymmetric_types:
+                import warnings
+                warnings.warn(
+                    f"Section '{sec.name}' is asymmetric (I_yz ≠ 0, rotated principal axes). "
+                    f"2D planar beam analysis assumes bending in a principal plane and ignores biaxial deflection.",
+                    UserWarning,
+                )
+                warned_asymmetric_types.add('LSection')
+            elif isinstance(parent_sec, CChannelSection) and 'CChannelSection' not in warned_asymmetric_types:
+                import warnings
+                warnings.warn(
+                    f"Section '{sec.name}' has an offset shear center. "
+                    f"2D planar beam analysis ignores torsion-bending coupling when loads do not pass through the shear center.",
+                    UserWarning,
+                )
+                warned_asymmetric_types.add('CChannelSection')
             
             # Cross-check Laminate thickness vs Section height/width
             from .composites import Laminate

@@ -34,7 +34,7 @@ class BeamElementMatrices(ABC):
         L : float
             Element length (mm)
         rho : float
-            Material density (kg/mm³)
+            Material density (tonne/mm³ in N-mm-s-MPa units)
         """
         self.E = E
         self.G = G
@@ -115,7 +115,7 @@ class UnifiedBeamElement(BeamElementMatrices):
     """
 
     def __init__(self, EA: float, ES: float, EI: float, L: float, rho_total: float,
-                 GA_s: float = None, force_euler: bool = False):
+                 GA_s: float = None, force_euler: bool = False, rho_I: float = None):
         """
         Initialize unified element.
 
@@ -130,11 +130,13 @@ class UnifiedBeamElement(BeamElementMatrices):
         L : float
             Length (mm)
         rho_total : float
-            Mass per unit length (kg/mm)
+            Mass per unit length (tonne/mm in N-mm-s-MPa units)
         GA_s : float, optional
             Transverse shear stiffness (N).
         force_euler : bool
             If True, ignores GA_s and uses Euler-Bernoulli (phi=0).
+        rho_I : float, optional
+            Rotatory mass moment of inertia per unit length (∫ρ(z) z² dA).
         """
         super().__init__(E=1.0, G=1.0, I=1.0, A=1.0, L=L, rho=rho_total)
         self.EA = EA
@@ -143,6 +145,7 @@ class UnifiedBeamElement(BeamElementMatrices):
         self.rho_total = rho_total
         self.GA_s = GA_s
         self.force_euler = force_euler
+        self.rho_I = rho_I
 
     def _phi(self) -> float:
         """Timoshenko shear-flexibility parameter φ."""
@@ -253,9 +256,11 @@ class UnifiedBeamElement(BeamElementMatrices):
             fac = 1.0 / (1.0 + phi)
             p = phi  # shorthand
 
-            # Rotatory inertia scaling: r² = EI / (EA·L²) for the section.
-            # If EA and EI are available use them; fall back to zero if undefined.
-            if self.EA > 0 and self.EI > 0 and L > 0:
+            # Rotatory inertia scaling: exact ∫ρ(z)z²dA/(m·L²) when rho_I is provided,
+            # else fall back to uniform-density EI/(EA·L²).
+            if self.rho_I is not None and m > 0 and L > 0:
+                r_sq = self.rho_I / (m * L**2)
+            elif self.EA > 0 and self.EI > 0 and L > 0:
                 r_sq = self.EI / (self.EA * L**2)   # (radius of gyration / L)²
             else:
                 r_sq = 0.0
@@ -325,7 +330,13 @@ class UnifiedBeamElement(BeamElementMatrices):
 
     def recover_forces_consistent(self, u_local: np.ndarray, xi: Union[float, np.ndarray],
                                  dist_load: Tuple[float, float, float, float] = (0, 0, 0, 0)) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
-        """Statically consistent recovery for Unified element."""
+        """
+        Statically consistent recovery for Unified element.
+
+        Note: `f_eq` uses Euler-Bernoulli Hermite equivalent nodal forces
+        matching `loads.py`. This is exact for uniform UDLs and a close
+        approximation for linear/partial loads on very deep Timoshenko beams.
+        """
         L = self.L
         wy1, wy2, wx1, wx2 = dist_load
         f_eq = np.zeros(6)
