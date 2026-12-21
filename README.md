@@ -20,10 +20,12 @@
 
 ## 📅 Version History
 
-### Latest Version: v1.0.0 *(2026-02-08)*
+### Latest Version: v1.1.0 *(2026-12-21)*
 
-- **Initial Public Release**: Core solver, sparse matrix assembly, mesh generation, Timoshenko elements.
-- **Reporting**: Markdown reports with PNG plot generation.
+- **Bug Fixes**: Resolved angled element distributed load transformation bug in `loads.py` and `post_processing.py`; fixed dense boundary condition coupling subtraction in `boundary_conditions.py`; corrected C-channel centroid and thin-walled box torsional constant in `cross_sections.py`.
+- **Performance**: Converted `mesh.py` mesh generation to $O(N)$ pre-allocated array assignment; removed redundant SVD condition-number check from the dense static solver; added memoization to cross-section property evaluations and peak summary caching.
+- **Architecture & Composites**: Decomposed `report_generator.py` into modular submodules (`batch_report.py`, `diagrams.py`, streamlined `report_generator.py`); modularized `StressEngine.calculate()`; unified failure criteria on Safety Factor (SF) and Margin of Safety (MoS) by delegating `Ply.calculate_safety_factor()` to `failure_criteria.py`.
+- **Testing & Packaging**: Expanded automated test suite to 171 passing tests with `tmp_path` isolation, angled-load verification, report content validation, and parametrized invariants; added `LICENSE` and consolidated onto a single-repo trunk-based workflow on `main`.
 
 > [!NOTE]
 > For the full version history, please see the [CHANGELOG.md](CHANGELOG.md).

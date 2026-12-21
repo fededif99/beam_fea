@@ -12,6 +12,12 @@ dist/
 examples/*.md
 !examples/README.md
 
+# Generated example/batch run outputs (not source)
+/*.csv
+/batch_*.md
+/cantilever_report*.md
+/parametric_study.csv
+
 # Environment & Internal
 .agent/
 .gemini/

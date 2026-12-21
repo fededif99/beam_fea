@@ -18,8 +18,6 @@ Module Organization:
 
 Usage Example:
 --------------
-Usage Example:
---------------
 >>> from beam_fea import BeamSolver, Mesh, get_material
 >>> from beam_fea.cross_sections import rectangular
 >>> from beam_fea.loads import LoadCase
@@ -90,6 +88,7 @@ from .modal_analysis import ModalAnalysis
 from .visualizer import BeamVisualizer
 from .solver import BeamSolver
 from .report_generator import BeamReportGenerator
+from .batch_report import BatchReportGenerator
 from .plot_style import PlotStyle, smart_units, DEFAULT_STYLE
 
 from ._version import __version__
@@ -144,7 +143,7 @@ __all__ = [
     'PlotStyle', 'smart_units', 'DEFAULT_STYLE',
     
     # Report Generation
-    'BeamReportGenerator',
+    'BeamReportGenerator', 'BatchReportGenerator',
     
     # Main Solver
     'BeamSolver',
