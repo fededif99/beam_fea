@@ -310,7 +310,7 @@ class BeamReportGenerator:
                 ["Ey (Transverse)", f"{props['Ey']:,.0f}", "MPa"],
                 ["Eb (Bending)", f"{props['Eb']:,.0f}", "MPa"],
                 ["Gxy (Shear)", f"{props['Gxy']:,.0f}", "MPa"],
-                ["Density (ρ)", f"{props['rho']:.2e}", "kg/mm³"],
+                ["Density (ρ)", f"{props['rho']:.2e}", "tonne/mm³"],
                 ["Poisson's Ratio (ν_xy)", f"{props['nu_xy']:.3f}", "-"]
             ], columns=["Property", "Value", "Units"])
             mat_props_md = "### Material Properties (Composite Laminate)\n\n" + mat_df.to_markdown(index=False) + "\n"
@@ -319,7 +319,7 @@ class BeamReportGenerator:
             mat_df = pd.DataFrame([
                 ["Material", f"{self.material.name}", "-"],
                 ["Young's Modulus (E)", f"{self.material.E:,.0f}", "MPa"],
-                ["Density (ρ)", f"{self.material.rho:.2e}", "kg/mm³"],
+                ["Density (ρ)", f"{self.material.rho:.2e}", "tonne/mm³"],
                 ["Poisson's Ratio (ν)", f"{self.material.nu:.3f}", "-"],
                 ["Yield Strength", f"{yield_str}", "MPa"]
             ], columns=["Property", "Value", "Units"])

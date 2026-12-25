@@ -115,6 +115,12 @@ class TestSimpleBeamAnalysis:
         assert mode_shapes.shape[0] == mesh.num_dofs
         assert mode_shapes.shape[1] == 5
 
+        # Verify fundamental frequency against analytical Euler-Bernoulli solution
+        f1_exact = (np.pi / (2.0 * 1000.0**2)) * np.sqrt(
+            material.E * section.Iy / (material.rho * section.A)
+        )
+        assert frequencies[0] == pytest.approx(f1_exact, rel=1e-3)
+
 
 class TestDistributedLoad:
     """Test distributed loads"""

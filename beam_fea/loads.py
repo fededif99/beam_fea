@@ -647,9 +647,11 @@ class LumpedMass(Load):
     x : float, optional
         Global x-coordinate (mm). Used if node is None.
     m : float
-        Mass (kg)
+        Mass (kg). Converted to consistent tonnes (m * 1e-3) when assembled
+        into the global mass matrix M (N-mm-s-tonne-MPa system).
     Izz : float
-        Rotational inertia (kg·mm²)
+        Rotational inertia (kg·mm²). Converted to tonne·mm² (Izz * 1e-3) when
+        assembled into the global mass matrix M.
     apply_gravity : bool
         If True, applies a standard Earth gravity load automatically.
     """
@@ -692,10 +694,13 @@ class LumpedMass(Load):
             if dist[node_idx] > 1e-6:
                 warnings.warn(f"LumpedMass at x={self.x} moved to nearest node {node_idx} (x={coords[node_idx, 0]:.2f})", UserWarning, stacklevel=2)
         
-        M[3 * node_idx, 3 * node_idx] += self.m
-        M[3 * node_idx + 1, 3 * node_idx + 1] += self.m
-        if self.Izz > 0:
-            M[3 * node_idx + 2, 3 * node_idx + 2] += self.Izz
+        # Convert kg / kg·mm² to consistent tonne / tonne·mm² (1 tonne = 1000 kg)
+        m_consistent = self.m * 1e-3
+        izz_consistent = self.Izz * 1e-3
+        M[3 * node_idx, 3 * node_idx] += m_consistent
+        M[3 * node_idx + 1, 3 * node_idx + 1] += m_consistent
+        if izz_consistent > 0:
+            M[3 * node_idx + 2, 3 * node_idx + 2] += izz_consistent
             
         if is_sparse:
             M = M.tocsr()

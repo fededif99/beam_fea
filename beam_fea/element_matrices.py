@@ -452,7 +452,7 @@ if __name__ == "__main__":
     I = 6666.67  # mm⁴
     A = 200  # mm²
     L = 100  # mm
-    rho = 7.85e-6  # kg/mm³
+    rho = 7.85e-9  # tonne/mm³
     
     # Euler-Bernoulli element
     print("\n1. Euler-Bernoulli Element:")

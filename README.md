@@ -20,7 +20,12 @@
 
 ## 📅 Version History
 
-### Latest Version: v1.1.1 *(2026-12-21)*
+### Latest Version: v1.1.2 *(2026-12-26)*
+
+- **Bugfix (Modal Mass Units)**: Converted all built-in `MATERIAL_LIBRARY` densities from `kg/mm³` (`e-6`) to dynamically consistent `tonne/mm³` (`e-9`) and scaled `LumpedMass` `m`/`Izz` from `kg`/`kg·mm²` to consistent `tonne`/`tonne·mm²` (`× 1e-3`) during mass matrix assembly (`materials.py`, `loads.py`), fixing the ~31.6× natural frequency error.
+- **Docs & Tests**: Aligned density unit labels across reports, examples, and `README.md` (`tonne/mm³`), and added closed-form modal frequency verification tests (**183 passing**).
+
+### v1.1.1 *(2026-12-21)*
 
 - **Physics & Stress Recovery**: Fixed isotropic stress recovery for non-rectangular sections (`I-beam`, `T-beam`, `Box`, `Circle`, `Channel`, `L`), populated 2D principal stresses, and fixed isotropic `ResultsEngine.get_peak_summary()` failure criterion evaluation.
 - **Composites & Rotatory Inertia**: Fixed narrow asymmetric laminate 2×2 compliance inversion (`EA`, `EI`, `ES`) and added exact through-thickness rotatory inertia $\int \rho(z) z^2 \, dA$ for sandwich/hybrid laminates.
@@ -193,7 +198,7 @@ The package follows a consistent global and local **Right-Handed Coordinate Syst
 | **Stress** | Megapascals | MPa | Material properties, strengths |
 | **Young's Modulus** | Megapascals | MPa | `E` in Material |
 | **Shear Modulus** | Megapascals | MPa | `G` in Material |
-| **Density** | kg/mm³ | kg/mm³ | `rho` (typically ~1e-6 to 1e-9) |
+| **Density** | tonnes/mm³ | tonne/mm³ (`N·s²/mm⁴`) | `rho` (e.g. steel = `7.85e-9`; `1 N = 1 tonne·mm/s²`) |
 
 **Example Conversions:**
 
@@ -211,7 +216,7 @@ The package follows a consistent global and local **Right-Handed Coordinate Syst
 1 ksi = 6.895 MPa
 
 # Density (steel example)
-7850 kg/m³ = 7.85e-6 kg/mm³
+7850 kg/m³ = 7.85e-9 tonne/mm³
 ```
 
 ---
@@ -230,7 +235,7 @@ Material(name: str, E: float, nu: float, rho: float, yield_strength: float = Non
 
 - **E**: Young's Modulus (MPa)
 - **nu**: Poisson's Ratio
-- **rho**: Density (kg/mm³)
+- **rho**: Density (tonne/mm³)
 
 #### Functions
 
@@ -300,7 +305,7 @@ carbon_ply = Ply(
     name="T300_Epoxy",
     E1=135000, E2=10000, nu12=0.3,
     G12=5000, G13=5000, G23=4000, # In-plane and Transverse Shear
-    thickness=0.125, rho=1.6e-6,
+    thickness=0.125, rho=1.6e-9,
     Xt=1500, Xc=1200, Yt=50, Yc=250, S=70, S13=50, S23=40 # Strengths (MPa)
 )
 ```

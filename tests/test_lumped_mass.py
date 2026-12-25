@@ -94,3 +94,28 @@ def test_lumped_mass_no_mass_error():
     
     with pytest.raises(ValueError, match="does not contain any LumpedMass loads"):
         solver.solve_modal(bc_set, load_case=empty_lc)
+
+
+def test_lumped_mass_exact_cantilever_frequency():
+    """Verify LumpedMass (kg) produces exact natural frequency with tonne/mm/N/s units."""
+    L = 1000.0
+    m_kg = 50.0
+    mesh = Mesh.from_path([(0.0, 0.0), (L, 0.0)], elements_per_segment=10)
+    # Negligible beam mass (1e-12 tonne/mm^3 << steel) to isolate tip lumped mass
+    # while keeping the mass matrix numerically well-conditioned for eigh.
+    mat = Material(name="MasslessSteel", E=200000.0, nu=0.3, rho=1e-12)
+    sec = RectangularSection(width=50.0, height=100.0).properties()
+    bc = BoundaryConditionSet()
+    bc.fixed_support(0)
+
+    lc = LoadCase("TipMass")
+    lc.lumped_mass(node=10, m=m_kg)
+
+    solver = BeamSolver(mesh, mat, sec)
+    freqs, _ = solver.solve_modal(bc, num_modes=1, load_case=lc)
+
+    # Exact SDOF cantilever tip-mass frequency: f = (1 / 2π) * sqrt((3EI / L^3) / m_tonne)
+    k_tip = 3.0 * mat.E * sec.Iy / L**3
+    m_tonne = m_kg * 1e-3
+    f_exact = (1.0 / (2.0 * np.pi)) * np.sqrt(k_tip / m_tonne)
+    assert freqs[0] == pytest.approx(f_exact, rel=1e-3)

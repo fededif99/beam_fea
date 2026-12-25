@@ -117,6 +117,14 @@ class TestGetMaterial:
             assert mat is not None
             assert isinstance(mat, Material)
 
+    def test_builtin_material_consistent_density_scale(self):
+        """All built-in materials must use consistent tonne/mm^3 densities."""
+        for key, mat in MATERIAL_LIBRARY.items():
+            assert 1e-10 < mat.rho < 5e-8, (
+                f"Material '{key}' rho={mat.rho:.2e} is not in consistent tonne/mm^3 scale"
+            )
+        assert get_material('steel').rho == pytest.approx(7.85e-9)
+
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])

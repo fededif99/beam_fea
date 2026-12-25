@@ -6,6 +6,13 @@ The format follows [Semantic Versioning](https://semver.org). Because `beam_fea/
 
 ---
 
+## [v1.1.2] - 2026-12-26
+
+- **Bugfix (Modal Mass Units)**: Converted all 20 built-in presets in `MATERIAL_LIBRARY` from `kg/mm³` (`e-6`) to dynamically consistent `tonne/mm³` (`e-9`) for the N–mm–s–tonne–MPa unit system (`materials.py`).
+- **Bugfix (Lumped Mass Units)**: Scaled `LumpedMass` `m` (`kg`) and `Izz` (`kg·mm²`) by `1e-3` to consistent `tonne` and `tonne·mm²` when assembling the global mass matrix `M` (`loads.py`), matching the existing `kg`-based gravity force calculation.
+- **Docs & Examples**: Updated density unit labels to `tonne/mm³` in `materials.py`, `report_generator.py`, `element_matrices.py`, `examples/ex05_composite_beam.py`, `examples/ex06_anisotropic_coupling.py`, `scripts/visual_test_configurations.py`, and `README.md`.
+- **Tests**: Added consistent density checks in `tests/test_materials.py`, exact Euler-Bernoulli fundamental frequency check in `tests/test_integration.py`, and exact SDOF lumped-mass cantilever frequency check in `tests/test_lumped_mass.py` (**183 passing**).
+
 ## [v1.1.1] - 2026-12-21
 
 - **Bugfix (Stress Recovery)**: Fixed `StressEngine.calculate()` to use exact cross-section properties (`A`, `I_y`, `t_yz`, `Q_yz`, via `parent_section`) for isotropic beams instead of a solid rectangular laminate wrapper, populate 2D principal stresses (`sigma_1`, `sigma_2`), and avoid writing `solver.laminate_results` for isotropic models (`post_processing.py`).

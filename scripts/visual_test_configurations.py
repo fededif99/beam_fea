@@ -305,7 +305,7 @@ def config_11():
         
         carbon_ply = Ply(
             name="T300_Epoxy", E1=135000, E2=10000, nu12=0.3,
-            G12=5000, G13=5000, G23=4000, thickness=0.2, rho=1.6e-6,
+            G12=5000, G13=5000, G23=4000, thickness=0.2, rho=1.6e-9,
             Xt=1500, Xc=1200, Yt=50, Yc=250, S=70, S13=50, S23=40
         )
         lam = Laminate("CFRP_Skin", beam_type='narrow', stack=[
