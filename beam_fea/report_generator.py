@@ -70,6 +70,8 @@ class BeamReportGenerator:
         self.displacements = displacements
         self.reactions = reactions
         self.failure_criterion = failure_criterion
+        from .units import get_unit_system
+        self.units = getattr(solver, 'units', get_unit_system('si_mm'))
         
         # Modal Results
         self.frequencies = None
@@ -97,36 +99,36 @@ class BeamReportGenerator:
 
     def plot_structure_diagram(self, output_path: str, dpi: int = 150):
         """Plot beam structure with boundary conditions and loads."""
-        plot_structure_diagram(self.mesh, self.bc_set, self.load_case, output_path=output_path, dpi=dpi)
+        plot_structure_diagram(self.mesh, self.bc_set, self.load_case, output_path=output_path, dpi=dpi, units=self.units)
 
     def plot_reaction_diagram(self, output_path: str, dpi: int = 150):
         """Plot Free Body Diagram (FBD) showing applied loads and reactions."""
-        plot_reaction_diagram(self.mesh, self.bc_set, self.load_case, self.reactions, output_path=output_path, dpi=dpi)
+        plot_reaction_diagram(self.mesh, self.bc_set, self.load_case, self.reactions, output_path=output_path, dpi=dpi, units=self.units)
 
     def plot_shear_diagram(self, output_path: str, dpi: int = 150):
         """Plot shear force diagram."""
         if self.shear_forces is None:
             self.calculate_internal_forces()
         path_pos = getattr(self, 'path_positions', self.positions)
-        plot_shear_diagram(path_pos, self.shear_forces, output_path=output_path, dpi=dpi)
+        plot_shear_diagram(path_pos, self.shear_forces, output_path=output_path, dpi=dpi, units=self.units)
 
     def plot_moment_diagram(self, output_path: str, dpi: int = 150):
         """Plot bending moment diagram."""
         if self.bending_moments is None:
             self.calculate_internal_forces()
         path_pos = getattr(self, 'path_positions', self.positions)
-        plot_moment_diagram(path_pos, self.bending_moments, output_path=output_path, dpi=dpi)
+        plot_moment_diagram(path_pos, self.bending_moments, output_path=output_path, dpi=dpi, units=self.units)
 
     def plot_stress_distributions(self, output_path: str, dpi: int = 150):
         """Plot peak stress distributions along the beam length."""
         if self.stresses is None:
             self.stresses = self.solver.calculate_stresses(num_x_points=100, num_y_points=20, num_z_points=10)
-        plot_stress_distributions(self.stresses, output_path=output_path, dpi=dpi)
+        plot_stress_distributions(self.stresses, output_path=output_path, dpi=dpi, units=self.units)
 
     def plot_deformed_shape(self, output_path: str, scale_factor: Union[float, str] = 'auto', dpi: int = 150):
         """Plot deformed shape compared to undeformed."""
         from .visualizer import BeamVisualizer
-        viz = BeamVisualizer(self.mesh)
+        viz = BeamVisualizer(self.mesh, units=self.units)
         
         if scale_factor == 'auto':
             s = viz._auto_scale_factor(self.displacements)
@@ -143,7 +145,7 @@ class BeamReportGenerator:
     def plot_cross_sections(self, output_path: str, dpi: int = 150):
         """Plot unique cross-sections using BeamVisualizer."""
         from .visualizer import BeamVisualizer
-        viz = BeamVisualizer(self.mesh)
+        viz = BeamVisualizer(self.mesh, units=self.units)
         if self.solver.properties.has_multiple_sections(self.mesh.num_elements):
             viz.plot_multiple_sections(self.solver.properties, output_path=output_path, dpi=dpi)
         else:
@@ -154,7 +156,7 @@ class BeamReportGenerator:
         from .composites import Laminate
         from .visualizer import BeamVisualizer
         if hasattr(self.material, '_is_laminate') or isinstance(self.material, Laminate):
-            viz = BeamVisualizer(self.mesh)
+            viz = BeamVisualizer(self.mesh, units=self.units)
             viz.plot_laminate_stackup(self.material, output_path=output_path, dpi=dpi)
 
     # ------------------------------------------------------------------
@@ -222,10 +224,12 @@ class BeamReportGenerator:
 
     def _generate_executive_summary(self, has_static, has_modal):
         """Generate executive summary based on available results."""
+        u = self.units
         coords = self.mesh.get_node_coords()
         beam_length = coords[:, 0].max() - coords[:, 0].min()
         
-        summary = f"\n## 1. Executive Summary\n\n- **Structure**: {beam_length:,.0f} mm beam with {self.mesh.num_nodes} nodes and {self.mesh.num_elements} elements.\n"
+        summary = f"\n## 1. Executive Summary\n\n- **Structure**: {beam_length:,.0f} {u.length} beam with {self.mesh.num_nodes} nodes and {self.mesh.num_elements} elements.\n"
+        summary += f"- **Unit System**: `{u.name}` ({u.length}, {u.force}, {u.stress})\n"
         
         if has_static:
             v_displacements = self.displacements[1::3]
@@ -240,7 +244,7 @@ class BeamReportGenerator:
             max_vm = np.max(self.stresses['von_mises'])
             yield_strength = getattr(self.material, 'yield_strength', None) or 0.0
             
-            summary += f"- **Static Results**: Peak deflection of {max_deflection:.4f} mm at x = {max_deflection_pos:.1f} mm.\n"
+            summary += f"- **Static Results**: Peak deflection of {max_deflection:.4f} {u.length} at x = {max_deflection_pos:.1f} {u.length}.\n"
             if yield_strength > 0:
                 mos = (yield_strength / max_vm) - 1.0 if max_vm > 0 else float('inf')
                 status = "PASS" if mos >= 0 else "FAIL"
@@ -262,6 +266,7 @@ class BeamReportGenerator:
         num_mass_loads = 0
         load_details_str = "None"
         
+        u = self.units
         if self.load_case:
             num_pt_loads = len([l for l in self.load_case.loads if isinstance(l, (PointLoad, ConcentratedMoment))])
             num_dist_loads = len([l for l in self.load_case.loads if isinstance(l, DistributedLoad)])
@@ -270,34 +275,36 @@ class BeamReportGenerator:
             load_details_list = []
             for i, load in enumerate(self.load_case.loads, 1):
                 if isinstance(load, ConcentratedMoment):
-                    loc_str = f"Node {load.node}" if load.node is not None else f"x = {load.x} mm"
-                    load_details_list.append(f"{i}. **Moment** at {loc_str}: Mz={load.mz} N·mm")
+                    loc_str = f"Node {load.node}" if load.node is not None else f"x = {load.x} {u.length}"
+                    load_details_list.append(f"{i}. **Moment** at {loc_str}: Mz={load.mz} {u.moment}")
                 elif isinstance(load, PointLoad):
-                    loc_str = f"Node {load.node}" if load.node is not None else f"x = {load.x} mm"
+                    loc_str = f"Node {load.node}" if load.node is not None else f"x = {load.x} {u.length}"
                     vals = []
-                    if getattr(load, 'fx', 0.0): vals.append(f"Fx={load.fx} N")
-                    if getattr(load, 'fy', 0.0): vals.append(f"Fy={load.fy} N")
+                    if getattr(load, 'fx', 0.0): vals.append(f"Fx={load.fx} {u.force}")
+                    if getattr(load, 'fy', 0.0): vals.append(f"Fy={load.fy} {u.force}")
                     load_details_list.append(f"{i}. **Point Load** at {loc_str}: {', '.join(vals)}")
                 elif isinstance(load, DistributedLoad):
                     if load.element is not None:
                         span_str = f"Elements {load.element}"
                     elif load.x_start is not None:
-                        span_str = f"x = {load.x_start} to {load.x_end} mm"
+                        span_str = f"x = {load.x_start} to {load.x_end} {u.length}"
                     else:
                         span_str = "Full Span"
                     dist = load.distribution.lower()
                     if dist == 'uniform':
-                        load_details_list.append(f"{i}. **Uniform Load** on {span_str}: wy={load.wy} N/mm")
+                        load_details_list.append(f"{i}. **Uniform Load** on {span_str}: wy={load.wy} {u.udl}")
                     elif dist == 'linear':
-                        load_details_list.append(f"{i}. **Linear Load** on {span_str}: wy={load.wy_start} to {load.wy_end} N/mm")
+                        load_details_list.append(f"{i}. **Linear Load** on {span_str}: wy={load.wy_start} to {load.wy_end} {u.udl}")
                     elif dist == 'triangular':
-                        load_details_list.append(f"{i}. **Triangular Load** on {span_str}: peak={load.w_peak} N/mm at {load.peak_loc}")
+                        load_details_list.append(f"{i}. **Triangular Load** on {span_str}: peak={load.w_peak} {u.udl} at {load.peak_loc}")
                     elif dist == 'custom':
                         load_details_list.append(f"{i}. **Custom Load** on {span_str}: {load.n_points}-pt quadrature")
                 elif isinstance(load, LumpedMass):
-                    loc_str = f"Node {load.node}" if load.node is not None else f"x = {load.x} mm"
+                    loc_str = f"Node {load.node}" if load.node is not None else f"x = {load.x} {u.length}"
                     grav_str = " (gravity enabled)" if load.apply_gravity else ""
-                    load_details_list.append(f"{i}. **Lumped Mass** at {loc_str}: m = {load.m} kg, Izz = {load.Izz} kg·mm²{grav_str}")
+                    m_lbl = u.mass if getattr(load, 'is_consistent', False) else u.user_mass
+                    i_lbl = f"{u.mass}·{u.length}²" if getattr(load, 'is_consistent', False) else u.user_inertia
+                    load_details_list.append(f"{i}. **Lumped Mass** at {loc_str}: m = {load.m} {m_lbl}, Izz = {load.Izz} {i_lbl}{grav_str}")
             
             if load_details_list:
                 load_details_str = "\n".join(load_details_list)
@@ -306,11 +313,11 @@ class BeamReportGenerator:
             props = self.material.get_effective_properties()
             mat_df = pd.DataFrame([
                 ["Laminate", f"{self.material.name}", "-"],
-                ["Ex (Longitudinal)", f"{props['Ex']:,.0f}", "MPa"],
-                ["Ey (Transverse)", f"{props['Ey']:,.0f}", "MPa"],
-                ["Eb (Bending)", f"{props['Eb']:,.0f}", "MPa"],
-                ["Gxy (Shear)", f"{props['Gxy']:,.0f}", "MPa"],
-                ["Density (ρ)", f"{props['rho']:.2e}", "tonne/mm³"],
+                ["Ex (Longitudinal)", f"{props['Ex']:,.0f}", u.stress],
+                ["Ey (Transverse)", f"{props['Ey']:,.0f}", u.stress],
+                ["Eb (Bending)", f"{props['Eb']:,.0f}", u.stress],
+                ["Gxy (Shear)", f"{props['Gxy']:,.0f}", u.stress],
+                ["Density (ρ)", f"{props['rho']:.2e}", u.density],
                 ["Poisson's Ratio (ν_xy)", f"{props['nu_xy']:.3f}", "-"]
             ], columns=["Property", "Value", "Units"])
             mat_props_md = "### Material Properties (Composite Laminate)\n\n" + mat_df.to_markdown(index=False) + "\n"
@@ -318,18 +325,18 @@ class BeamReportGenerator:
             yield_str = f"{self.material.yield_strength:,.1f}" if getattr(self.material, 'yield_strength', None) is not None else "N/A"
             mat_df = pd.DataFrame([
                 ["Material", f"{self.material.name}", "-"],
-                ["Young's Modulus (E)", f"{self.material.E:,.0f}", "MPa"],
-                ["Density (ρ)", f"{self.material.rho:.2e}", "tonne/mm³"],
+                ["Young's Modulus (E)", f"{self.material.E:,.0f}", u.stress],
+                ["Density (ρ)", f"{self.material.rho:.2e}", u.density],
                 ["Poisson's Ratio (ν)", f"{self.material.nu:.3f}", "-"],
-                ["Yield Strength", f"{yield_str}", "MPa"]
+                ["Yield Strength", f"{yield_str}", u.stress]
             ], columns=["Property", "Value", "Units"])
             mat_props_md = "### Material Properties\n\n" + mat_df.to_markdown(index=False) + "\n"
 
         sec_df = pd.DataFrame([
             ["Geometric Profile", f"{getattr(self.section, 'name', 'Custom Profile')}", "-"],
-            ["Area (A)", f"{self.section.A:,.2f}", "mm²"],
-            ["Moment of Inertia (Iy)", f"{self.section.Iy:.2e}", "mm⁴"],
-            ["Moment of Inertia (Iz)", f"{self.section.Iz:.2e}", "mm⁴"]
+            ["Area (A)", f"{self.section.A:,.2f}", f"{u.length}²"],
+            ["Moment of Inertia (Iy)", f"{self.section.Iy:.2e}", f"{u.length}⁴"],
+            ["Moment of Inertia (Iz)", f"{self.section.Iz:.2e}", f"{u.length}⁴"]
         ], columns=["Property", "Value", "Units"])
 
         return rf"""
@@ -384,9 +391,10 @@ class BeamReportGenerator:
         max_deflection_node = v_displacements.argmin()
         max_deflection_pos = self.mesh.nodes[max_deflection_node, 0]
 
+        u = self.units
         if deformation_scale == 'auto':
             from .visualizer import BeamVisualizer
-            _s = BeamVisualizer(self.mesh)._auto_scale_factor(self.displacements)
+            _s = BeamVisualizer(self.mesh, units=u)._auto_scale_factor(self.displacements)
         else:
             _s = float(deformation_scale)
 
@@ -439,14 +447,14 @@ class BeamReportGenerator:
             ply_stress_table = "\n### Ply-by-Ply Maximum Stresses\n\n" + ply_df.to_markdown(index=False)
             
             beam_assump = "Narrow Beam (sigma_y=0)" if self.material.beam_type == 'narrow' else "Wide Beam (epsilon_y=0)"
-            ply_stress_table += f"\n\n*Note: All stress values reported in MPa. Safety Factor (SF) calculated using **{crit_label}** criterion. Values represent absolute peaks across all stations and ply thickness (Top/Mid/Bot). Model assumes: **{beam_assump}**.*"
+            ply_stress_table += f"\n\n*Note: All stress values reported in {u.stress}. Safety Factor (SF) calculated using **{crit_label}** criterion. Values represent absolute peaks across all stations and ply thickness (Top/Mid/Bot). Model assumes: **{beam_assump}**.*"
 
         stress_summary_df = pd.DataFrame([
-            ["von Mises (Peak)", f"{max_vm:.2f}", f"({vm_x:.1f}, {vm_y:.1f}, {vm_z:.1f})", "MPa"],
-            ["Bending (Max)", f"{max_bend_val:.2f}", f"({bend_x:.1f}, {bend_y:.1f}, {bend_z:.1f})", "MPa"],
-            ["Shear (Max)", f"{max_shear_val:.2f}", f"({shear_x:.1f}, {shear_y:.1f}, {shear_z:.1f})", "MPa"],
-            ["Axial (Max)", f"{max_axial_val:.2f}", f"({axial_x:.1f}, {axial_y:.1f}, {axial_z:.1f})", "MPa"]
-        ], columns=["Stress Component", "Maximum Magnitude", "Location (x, y, z) [mm]", "Units"])
+            ["von Mises (Peak)", f"{max_vm:.2f}", f"({vm_x:.1f}, {vm_y:.1f}, {vm_z:.1f})", u.stress],
+            ["Bending (Max)", f"{max_bend_val:.2f}", f"({bend_x:.1f}, {bend_y:.1f}, {bend_z:.1f})", u.stress],
+            ["Shear (Max)", f"{max_shear_val:.2f}", f"({shear_x:.1f}, {shear_y:.1f}, {shear_z:.1f})", u.stress],
+            ["Axial (Max)", f"{max_axial_val:.2f}", f"({axial_x:.1f}, {axial_y:.1f}, {axial_z:.1f})", u.stress]
+        ], columns=["Stress Component", "Maximum Magnitude", f"Location (x, y, z) [{u.length}]", "Units"])
 
         return rf"""
 ## 3. Static Analysis Results
@@ -456,16 +464,16 @@ class BeamReportGenerator:
 ![Reaction Diagram]({images_rel_path}/reaction_diagram.png)
 
 *Equilibrium Check*: 
-- $\Sigma F_x$ Residual = {residual_fx:.2e} N
-- $\Sigma F_y$ Residual = {residual_fy:.2e} N
-- $\Sigma M_z$ Residual (about x=0) = {residual_mz:.2e} N·mm
+- $\Sigma F_x$ Residual = {residual_fx:.2e} {u.force}
+- $\Sigma F_y$ Residual = {residual_fy:.2e} {u.force}
+- $\Sigma M_z$ Residual (about x=0) = {residual_mz:.2e} {u.moment}
 
 ### Deformed Shape
 The following plot shows the deformed shape of the beam (exaggerated by {_s:.0f}× for visualization):
 
 ![Deformed Shape]({images_rel_path}/deformed_shape.png)
 
-- **Max Deflection**: {max_deflection:.4f} mm at x = {max_deflection_pos:.1f} mm.
+- **Max Deflection**: {max_deflection:.4f} {u.length} at x = {max_deflection_pos:.1f} {u.length}.
 
 ### Internal Force Recovery
 Shear Force (V) and Bending Moment (M) distributions:
@@ -488,7 +496,7 @@ Shear Force (V) and Bending Moment (M) distributions:
     def _generate_modal_results(self, images_dir, images_rel_path):
         """Generate modal analysis results section."""
         from .visualizer import BeamVisualizer
-        viz = BeamVisualizer(self.mesh)
+        viz = BeamVisualizer(self.mesh, units=self.units)
         mode_shape_plots = []
         for i in range(min(3, len(self.frequencies))):
             f_val = self.frequencies[i]
@@ -519,9 +527,10 @@ Shear Force (V) and Bending Moment (M) distributions:
 
         total_mass_str = ""
         if has_part:
-            tm_x = self.solver.last_modal_participation['total_mass_x']
-            tm_y = self.solver.last_modal_participation['total_mass_y']
-            total_mass_str = f"\n**Total Structural Mass**: {tm_y:.4e} kg (Y), {tm_x:.4e} kg (X)\n"
+            u = self.units
+            tm_x = self.solver.last_modal_participation['total_mass_x'] / u.user_mass_to_consistent
+            tm_y = self.solver.last_modal_participation['total_mass_y'] / u.user_mass_to_consistent
+            total_mass_str = f"\n**Total Structural Mass**: {tm_y:.4e} {u.user_mass} (Y), {tm_x:.4e} {u.user_mass} (X)\n"
 
         results_md = rf"""
 ## 4. Modal Analysis Results

@@ -713,7 +713,9 @@ class ResultsEngine:
         coords = mesh.nodes
 
         # 1. Total applied forces (from global force vector used in last analysis)
-        F_applied = solver.last_load_case.create_force_vector(mesh.num_dofs, mesh)
+        F_applied = solver.last_load_case.create_force_vector(
+            mesh.num_dofs, mesh, units=getattr(solver, 'units', None)
+        )
 
         # 2. Total reaction forces
         R = solver.reactions

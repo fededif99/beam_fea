@@ -6,8 +6,10 @@ Material property definitions for structural analysis.
 Contains predefined materials and a Material class for custom materials.
 """
 
-from dataclasses import dataclass
-from typing import Optional
+from dataclasses import dataclass, field
+from typing import Optional, Union
+
+from .units import UnitSystem, get_unit_system
 
 
 @dataclass
@@ -40,6 +42,7 @@ class Material:
     G: Optional[float] = None
     yield_strength: Optional[float] = None
     ultimate_strength: Optional[float] = None
+    _unit_system: Optional[str] = field(default=None, repr=False, compare=False)
     
     def __post_init__(self):
         """Calculate shear modulus if not provided and validate inputs."""
@@ -117,12 +120,48 @@ class Material:
         """Calculate rotatory mass moment of inertia per unit length (ρ·I_y)."""
         return self.rho * section.Iy
 
+    def to_units(
+        self,
+        target_units: Union[str, UnitSystem],
+        source_units: Union[str, UnitSystem, None] = None,
+    ) -> 'Material':
+        """
+        Return a copy of this material converted to ``target_units``.
+
+        If ``source_units`` is omitted, uses ``self._unit_system`` when tagged
+        (all built-in presets are tagged ``'si_mm'``), otherwise assumes ``'si_mm'``.
+        """
+        src = get_unit_system(source_units or self._unit_system or 'si_mm')
+        dst = get_unit_system(target_units)
+        if src.name == dst.name and self._unit_system == dst.name:
+            return Material(
+                name=self.name, E=self.E, G=self.G, nu=self.nu, rho=self.rho,
+                yield_strength=self.yield_strength,
+                ultimate_strength=self.ultimate_strength,
+                _unit_system=dst.name,
+            )
+
+        stress_scale = dst.stress_from_MPa / src.stress_from_MPa
+        density_scale = dst.density_from_tonne_mm3 / src.density_from_tonne_mm3
+
+        return Material(
+            name=self.name,
+            E=self.E * stress_scale,
+            G=self.G * stress_scale if self.G is not None else None,
+            nu=self.nu,
+            rho=self.rho * density_scale,
+            yield_strength=self.yield_strength * stress_scale if self.yield_strength is not None else None,
+            ultimate_strength=self.ultimate_strength * stress_scale if self.ultimate_strength is not None else None,
+            _unit_system=dst.name,
+        )
+
     def __str__(self):
+        u = get_unit_system(self._unit_system or 'si_mm')
         return (f"Material: {self.name}\n"
-                f"  E = {self.E:.2e} MPa\n"
-                f"  G = {self.G:.2e} MPa\n"
+                f"  E = {self.E:.2e} {u.stress}\n"
+                f"  G = {self.G:.2e} {u.stress}\n"
                 f"  ν = {self.nu:.3f}\n"
-                f"  ρ = {self.rho:.2e} tonne/mm³")
+                f"  ρ = {self.rho:.2e} {u.density}")
 
 
 # ============================================================================
@@ -392,19 +431,26 @@ MATERIAL_LIBRARY = {
 }
 
 
-def get_material(name: str) -> Material:
+# Tag all built-in material presets with their canonical source unit system
+for _mat in MATERIAL_LIBRARY.values():
+    _mat._unit_system = 'si_mm'
+
+
+def get_material(name: str, units: Union[str, UnitSystem] = 'si_mm') -> Material:
     """
-    Get a predefined material by name.
+    Get a predefined material by name, optionally converted to ``units``.
     
     Parameters:
     -----------
     name : str
         Material name (case insensitive)
+    units : str or UnitSystem, optional
+        Target unit system preset (default ``'si_mm'``).
         
     Returns:
     --------
     material : Material
-        Material object
+        Material object in the requested unit system
         
     Raises:
     -------
@@ -417,7 +463,11 @@ def get_material(name: str) -> Material:
         available = ', '.join(sorted(MATERIAL_LIBRARY.keys()))
         raise ValueError(f"Material '{name}' not found. Available: {available}")
     
-    return MATERIAL_LIBRARY[name_lower]
+    mat = MATERIAL_LIBRARY[name_lower]
+    dst = get_unit_system(units)
+    if dst.name == 'si_mm':
+        return mat
+    return mat.to_units(dst, source_units='si_mm')
 
 
 def list_materials():

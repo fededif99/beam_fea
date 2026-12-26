@@ -212,7 +212,7 @@ def draw_udl_comb(ax, x_start, x_end, wy, beam_h, colour, label_str, wy2=None):
 # High-level diagram plotters
 # ------------------------------------------------------------------
 
-def plot_structure_diagram(mesh, bc_set, load_case, output_path: str, dpi: int = 150):
+def plot_structure_diagram(mesh, bc_set, load_case, output_path: str, dpi: int = 150, units=None):
     """
     Plot beam structure with boundary conditions and loads.
     """
@@ -222,7 +222,7 @@ def plot_structure_diagram(mesh, bc_set, load_case, output_path: str, dpi: int =
     dy_max = coords[:, 1].max() - coords[:, 1].min()
     beam_length = max(dx_max, dy_max)
 
-    x_scale, x_unit = smart_units(beam_length, 'length')
+    x_scale, x_unit = smart_units(beam_length, 'length', units)
     L_scaled = beam_length / x_scale
     
     arrow_scale = L_scaled * 0.08
@@ -302,7 +302,7 @@ def plot_structure_diagram(mesh, bc_set, load_case, output_path: str, dpi: int =
 
                 if abs(fy_val) > 1e-10:
                     stack = stack_fy.get(x_key, 0)
-                    f_scale, f_unit = smart_units(max_fy, 'force')
+                    f_scale, f_unit = smart_units(max_fy, 'force', units)
                     label_str = f"{fy_val / f_scale:+.3g} {f_unit}"
                     draw_point_force_arrow(
                         ax, x_pt, y_pt, fy_val, max_fy,
@@ -313,7 +313,7 @@ def plot_structure_diagram(mesh, bc_set, load_case, output_path: str, dpi: int =
                     stack_fy[x_key] = stack + 1
                     
                 if abs(fx_val) > 1e-10:
-                    f_scale, f_unit = smart_units(max_fx, 'force')
+                    f_scale, f_unit = smart_units(max_fx, 'force', units)
                     label_str = f"{fx_val / f_scale:+.3g} {f_unit} (axial)"
                     h_len = max(abs(fx_val) / max_fx * arrow_scale, arrow_scale * 0.25)
                     if fx_val > 0:
@@ -342,7 +342,7 @@ def plot_structure_diagram(mesh, bc_set, load_case, output_path: str, dpi: int =
                     
                 if abs(mz_val) > 1e-10:
                     stack = stack_mz.get(x_key, 0)
-                    m_scale, m_unit = smart_units(max_mz, 'moment')
+                    m_scale, m_unit = smart_units(max_mz, 'moment', units)
                     label_str = f"{mz_val / m_scale:+.3g} {m_unit}"
                     draw_moment_arc(
                         ax, x_pt, y_pt, mz_val, moment_radius, st.colour_moment_load, label_str,
@@ -371,7 +371,7 @@ def plot_structure_diagram(mesh, bc_set, load_case, output_path: str, dpi: int =
 
                 if abs(wy1) < 1e-12 and (wy2 is None or abs(wy2) < 1e-12): continue
                 ref_wy = max(abs(wy1), abs(wy2 or wy1))
-                w_scale, w_unit = smart_units(ref_wy, 'udl')
+                w_scale, w_unit = smart_units(ref_wy, 'udl', units)
                 label_str = f"{wy1/w_scale:.3g} {w_unit}" if wy2 is None else f"{wy1/w_scale:.3g}–{wy2/w_scale:.3g} {w_unit}"
                 draw_udl_comb(ax, x_s/x_scale, x_e/x_scale, wy1, glyph_h, st.colour_udl, label_str, wy2=wy2)
 
@@ -389,7 +389,7 @@ def plot_structure_diagram(mesh, bc_set, load_case, output_path: str, dpi: int =
     plt.close()
 
 
-def plot_reaction_diagram(mesh, bc_set, load_case, reactions, output_path: str, dpi: int = 150):
+def plot_reaction_diagram(mesh, bc_set, load_case, reactions, output_path: str, dpi: int = 150, units=None):
     """
     Plot Free Body Diagram (FBD) showing applied loads and reaction forces.
     """
@@ -399,7 +399,7 @@ def plot_reaction_diagram(mesh, bc_set, load_case, reactions, output_path: str, 
     dy_max = coords[:, 1].max() - coords[:, 1].min()
     beam_length = max(dx_max, dy_max)
 
-    x_scale, x_unit = smart_units(beam_length, 'length')
+    x_scale, x_unit = smart_units(beam_length, 'length', units)
     L_scaled = beam_length / x_scale
     
     arrow_scale = L_scaled * 0.08
@@ -453,12 +453,12 @@ def plot_reaction_diagram(mesh, bc_set, load_case, reactions, output_path: str, 
             
             if abs(fy) > threshold:
                 stack = stack_fy.get(x_key, 0)
-                f_scale, f_unit = smart_units(max_fy, 'force')
+                f_scale, f_unit = smart_units(max_fy, 'force', units)
                 label_str = rf"$\mathbf{{R_{{y,{i+1}}}}}$={fy / f_scale:+.3g} {f_unit}"
                 draw_point_force_arrow(ax, x_pt, y_pt, fy, max_fy, arrow_scale, reaction_color, label_str, is_reaction=True, x_max=coords[:, 0].max() / x_scale, stack_level=stack)
                 stack_fy[x_key] = stack + 1
             if abs(fx) > threshold:
-                f_scale, f_unit = smart_units(max_fx, 'force')
+                f_scale, f_unit = smart_units(max_fx, 'force', units)
                 label_str = rf"$\mathbf{{R_{{x,{i+1}}}}}$={fx / f_scale:+.3g} {f_unit}"
                 h_len = max(abs(fx) / max_fx * arrow_scale, arrow_scale * 0.25)
                 tip_x = x_pt + h_len / x_scale if fx > 0 else x_pt - h_len / x_scale
@@ -478,7 +478,7 @@ def plot_reaction_diagram(mesh, bc_set, load_case, reactions, output_path: str, 
                 
             if abs(mz) > threshold:
                 stack = stack_mz.get(x_key, 0)
-                m_scale, m_unit = smart_units(max_mz, 'moment')
+                m_scale, m_unit = smart_units(max_mz, 'moment', units)
                 label_str = rf"$\mathbf{{M_{{z,{i+1}}}}}$={mz / m_scale:+.3g} {m_unit}"
                 draw_moment_arc(ax, x_pt, y_pt, mz, moment_radius, reaction_color, label_str, is_reaction=True, stack_level=stack)
                 stack_mz[x_key] = stack + 1
@@ -501,12 +501,12 @@ def plot_reaction_diagram(mesh, bc_set, load_case, reactions, output_path: str, 
 
                 if abs(fy_val) > 1e-10:
                     stack = stack_fy.get(x_key, 0)
-                    f_scale, f_unit = smart_units(max_fy, 'force')
+                    f_scale, f_unit = smart_units(max_fy, 'force', units)
                     label_str = f"{fy_val / f_scale:+.3g} {f_unit}"
                     draw_point_force_arrow(ax, x_pt, y_pt, fy_val, max_fy, arrow_scale, st.colour_load, label_str, is_reaction=False, x_max=coords[:, 0].max() / x_scale, stack_level=stack)
                     stack_fy[x_key] = stack + 1
                 if abs(fx_val) > 1e-10:
-                    f_scale, f_unit = smart_units(max_fx, 'force')
+                    f_scale, f_unit = smart_units(max_fx, 'force', units)
                     label_str = f"{fx_val / f_scale:+.3g} {f_unit} (axial)"
                     h_len = max(abs(fx_val) / max_fx * arrow_scale, arrow_scale * 0.25)
                     tip_x = x_pt + h_len / x_scale if fx_val > 0 else x_pt - h_len / x_scale
@@ -523,7 +523,7 @@ def plot_reaction_diagram(mesh, bc_set, load_case, reactions, output_path: str, 
                     stack_fx[x_key] = stack + 1
                 if abs(mz_val) > 1e-10:
                     stack = stack_mz.get(x_key, 0)
-                    m_scale, m_unit = smart_units(max_mz, 'moment')
+                    m_scale, m_unit = smart_units(max_mz, 'moment', units)
                     label_str = f"{mz_val / m_scale:+.3g} {m_unit}"
                     draw_moment_arc(ax, x_pt, y_pt, mz_val, moment_radius, st.colour_moment_load, label_str, is_reaction=False, stack_level=stack)
                     stack_mz[x_key] = stack + 1
@@ -539,7 +539,7 @@ def plot_reaction_diagram(mesh, bc_set, load_case, reactions, output_path: str, 
                 elif dist == 'linear': wy1, wy2 = load.wy_start, load.wy_end
                 elif dist == 'triangular': wy1, wy2 = (load.w_peak, 0.0) if str(load.peak_loc).lower() == 'start' else (0.0, load.w_peak)
                 else: continue
-                w_scale, w_unit = smart_units(max(abs(wy1), abs(wy2 or wy1)), 'udl')
+                w_scale, w_unit = smart_units(max(abs(wy1), abs(wy2 or wy1)), 'udl', units)
                 label_str = f"{wy1/w_scale:.3g} {w_unit}" if wy2 is None else f"{wy1/w_scale:.3g}–{wy2/w_scale:.3g} {w_unit}"
                 draw_udl_comb(ax, x_s/x_scale, x_e/x_scale, wy1, glyph_h, st.colour_udl, label_str, wy2=wy2)
 
@@ -556,15 +556,15 @@ def plot_reaction_diagram(mesh, bc_set, load_case, reactions, output_path: str, 
     plt.close()
 
 
-def plot_shear_diagram(path_positions, shear_forces, output_path: str, dpi: int = 150):
+def plot_shear_diagram(path_positions, shear_forces, output_path: str, dpi: int = 150, units=None):
     """
     Plot continuous shear force diagram with peak highlighting.
     """
     st = DEFAULT_STYLE
     beam_length = path_positions[-1] - path_positions[0]
-    x_scale, x_unit = smart_units(beam_length, 'length')
+    x_scale, x_unit = smart_units(beam_length, 'length', units)
     max_abs_V = np.max(np.abs(shear_forces))
-    v_scale, v_unit = smart_units(max_abs_V, 'force')
+    v_scale, v_unit = smart_units(max_abs_V, 'force', units)
 
     pos_scaled = path_positions / x_scale
     V_scaled = shear_forces / v_scale
@@ -609,15 +609,15 @@ def plot_shear_diagram(path_positions, shear_forces, output_path: str, dpi: int 
     plt.close()
 
 
-def plot_moment_diagram(path_positions, bending_moments, output_path: str, dpi: int = 150):
+def plot_moment_diagram(path_positions, bending_moments, output_path: str, dpi: int = 150, units=None):
     """
     Plot continuous bending moment diagram with peak highlighting.
     """
     st = DEFAULT_STYLE
     beam_length = path_positions[-1] - path_positions[0]
-    x_scale, x_unit = smart_units(beam_length, 'length')
+    x_scale, x_unit = smart_units(beam_length, 'length', units)
     max_abs_M = np.max(np.abs(bending_moments))
-    m_scale, m_unit = smart_units(max_abs_M, 'moment')
+    m_scale, m_unit = smart_units(max_abs_M, 'moment', units)
 
     pos_scaled = path_positions / x_scale
     M_scaled = bending_moments / m_scale
@@ -662,18 +662,24 @@ def plot_moment_diagram(path_positions, bending_moments, output_path: str, dpi: 
     plt.close()
 
 
-def plot_stress_distributions(stresses, output_path: str, dpi: int = 150):
+def plot_stress_distributions(stresses, output_path: str, dpi: int = 150, units=None):
     """
     Plot peak stress distributions (Bending, Shear, von Mises) along the beam.
     """
     st = DEFAULT_STYLE
     x_coords = stresses['x']
     beam_length = x_coords[-1] - x_coords[0]
-    x_scale, x_unit = smart_units(beam_length, 'length')
+    x_scale, x_unit = smart_units(beam_length, 'length', units)
     
     vm_peak = np.max(stresses['von_mises'], axis=(1, 2))
     bending_peak = np.max(np.abs(stresses['bending']), axis=(1, 2))
     shear_peak = np.max(np.abs(stresses['shear']), axis=(1, 2))
+
+    max_vm_raw = float(np.max(vm_peak)) if vm_peak.size else 0.0
+    s_scale, s_unit = smart_units(max_vm_raw, 'stress', units)
+    vm_peak = vm_peak / s_scale
+    bending_peak = bending_peak / s_scale
+    shear_peak = shear_peak / s_scale
     
     fig, ax = plt.subplots(figsize=st.figsize_wide, dpi=dpi)
     
@@ -705,7 +711,7 @@ def plot_stress_distributions(stresses, output_path: str, dpi: int = 150):
                 lbl.set_weight('bold')
 
     ax.set_xlabel(f'Position ({x_unit})', fontsize=st.label_fontsize)
-    ax.set_ylabel('Stress (MPa)', fontsize=st.label_fontsize)
+    ax.set_ylabel(f'Stress ({s_unit})', fontsize=st.label_fontsize)
     ax.set_title('Peak Stress Distribution along Beam Length', fontsize=st.title_fontsize, weight='bold')
     ax.grid(True, alpha=st.grid_alpha)
     ax.legend(fontsize=st.tick_fontsize)

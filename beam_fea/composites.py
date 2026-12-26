@@ -10,6 +10,8 @@ import numpy as np
 from typing import List, Tuple, Optional, Union, TYPE_CHECKING
 from dataclasses import dataclass
 
+from .units import UnitSystem, get_unit_system
+
 if TYPE_CHECKING:
     from .materials import Material
 
@@ -96,6 +98,36 @@ class Ply:
 
         res = crit.evaluate(sigma_1=s1, sigma_2=s2, tau_12=t12, tau_13=t13, tau_23=t23)
         return float(res['SF'])
+
+    def to_units(
+        self,
+        target_units: Union[str, UnitSystem],
+        source_units: Union[str, UnitSystem] = 'si_mm',
+    ) -> 'Ply':
+        """Return a copy of this ply converted from ``source_units`` to ``target_units``."""
+        src = get_unit_system(source_units)
+        dst = get_unit_system(target_units)
+        s_scale = dst.stress_from_MPa / src.stress_from_MPa
+        l_scale = dst.length_from_mm / src.length_from_mm
+        d_scale = dst.density_from_tonne_mm3 / src.density_from_tonne_mm3
+        return Ply(
+            E1=self.E1 * s_scale,
+            E2=self.E2 * s_scale,
+            nu12=self.nu12,
+            G12=self.G12 * s_scale,
+            thickness=self.thickness * l_scale,
+            G13=self.G13 * s_scale,
+            G23=self.G23 * s_scale,
+            rho=self.rho * d_scale,
+            Xt=self.Xt * s_scale,
+            Xc=self.Xc * s_scale,
+            Yt=self.Yt * s_scale,
+            Yc=self.Yc * s_scale,
+            S=self.S * s_scale,
+            S13=self.S13 * s_scale,
+            S23=self.S23 * s_scale,
+            name=self.name,
+        )
 
 
 class Laminate:
@@ -398,6 +430,15 @@ class Laminate:
         """Calculate exact through-thickness rotatory inertia ∫ρ(z) z² dA."""
         width = section.z_right - section.z_left
         return self._rho_I_per_width * width
+
+    def to_units(
+        self,
+        target_units: Union[str, UnitSystem],
+        source_units: Union[str, UnitSystem] = 'si_mm',
+    ) -> 'Laminate':
+        """Return a new Laminate with all plies converted from ``source_units`` to ``target_units``."""
+        converted_stack = [(ply.to_units(target_units, source_units), angle) for ply, angle in self.plies]
+        return Laminate(name=self.name, beam_type=self.beam_type, stack=converted_stack)
 
     def __str__(self):
         res = f"Laminate: {self.name}\n"

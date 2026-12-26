@@ -54,12 +54,17 @@ if os.environ.get('GITHUB_ACTIONS') == 'true' or os.environ.get('DISPLAY') is No
 
 
 # Core modules
+from .units import (
+    UnitSystem, get_unit_system, convert_units, UNIT_SYSTEMS,
+    SI_MM, SI_M, IMPERIAL_IN_LBF, IMPERIAL_IN_KIP, IMPERIAL_FT_LBF,
+)
 from .materials import Material, get_material, MATERIAL_LIBRARY
 from .cross_sections import (
     SectionProperties,
     RectangularSection, CircularSection, IBeamSection, 
     BoxSection, TBeamSection, CChannelSection, HollowCircularSection, LSection,
-    rectangular, circular, i_beam, box, t_beam, c_channel, hollow_circular, l_section
+    rectangular, circular, i_beam, box, t_beam, c_channel, hollow_circular, l_section,
+    AISC_W_SHAPES, get_aisc_section,
 )
 from .mesh import Mesh, MeshRefinement
 from .batch import BatchProcessor
@@ -95,6 +100,10 @@ from ._version import __version__
 __author__ = 'Beam FEA Development Team'
 
 __all__ = [
+    # Units
+    'UnitSystem', 'get_unit_system', 'convert_units', 'UNIT_SYSTEMS',
+    'SI_MM', 'SI_M', 'IMPERIAL_IN_LBF', 'IMPERIAL_IN_KIP', 'IMPERIAL_FT_LBF',
+
     # Materials
     'Material', 'get_material', 'MATERIAL_LIBRARY',
     
@@ -103,6 +112,7 @@ __all__ = [
     'RectangularSection', 'CircularSection', 'IBeamSection',
     'BoxSection', 'TBeamSection', 'CChannelSection', 'HollowCircularSection', 'LSection',
     'rectangular', 'circular', 'i_beam', 'box', 't_beam', 'c_channel', 'hollow_circular', 'l_section',
+    'AISC_W_SHAPES', 'get_aisc_section',
     
     # Mesh
     'Mesh', 'MeshRefinement',

@@ -13,7 +13,7 @@ from .plot_style import PlotStyle, smart_units, DEFAULT_STYLE
 class BeamVisualizer:
     """Visualization for beam analysis results."""
     
-    def __init__(self, mesh, results=None):
+    def __init__(self, mesh, results=None, units='si_mm'):
         """
         Initialize visualizer.
         
@@ -23,9 +23,13 @@ class BeamVisualizer:
             Finite element mesh
         results : dict, optional
             Analysis results dictionary
+        units : str or UnitSystem, optional
+            Active unit system preset (default ``'si_mm'``)
         """
+        from .units import get_unit_system
         self.mesh = mesh
         self.results = results or {}
+        self.units = get_unit_system(units)
     
     def _auto_scale_factor(self, displacements: np.ndarray) -> float:
         """Calculate automatic scaling factor."""
@@ -88,7 +92,7 @@ class BeamVisualizer:
         st = DEFAULT_STYLE
         coords = self.mesh.get_node_coords()
         beam_length = np.max(coords[:, 0]) - np.min(coords[:, 0])
-        x_scale, x_unit = smart_units(beam_length, 'length')
+        x_scale, x_unit = smart_units(beam_length, 'length', self.units)
 
         u = displacements[::3]
         v = displacements[1::3]
@@ -148,7 +152,7 @@ class BeamVisualizer:
         dx_max = np.max(coords[:, 0]) - np.min(coords[:, 0])
         dy_max = np.max(coords[:, 1]) - np.min(coords[:, 1])
         ref_length = max(dx_max, dy_max)
-        x_scale, x_unit = smart_units(ref_length, 'length')
+        x_scale, x_unit = smart_units(ref_length, 'length', self.units)
 
         # Modal displacements
         u_mode = mode_shape[0::3] * scale
@@ -192,8 +196,8 @@ class BeamVisualizer:
         max_M = np.max(np.abs(moments))
         beam_L = np.max(positions) - np.min(positions)
         
-        m_scale, m_unit = smart_units(max_M, 'moment')
-        x_scale, x_unit = smart_units(beam_L, 'length')
+        m_scale, m_unit = smart_units(max_M, 'moment', self.units)
+        x_scale, x_unit = smart_units(beam_L, 'length', self.units)
         
         fig, ax = plt.subplots(figsize=fs, dpi=dpi)
         
@@ -251,8 +255,8 @@ class BeamVisualizer:
         max_V = np.max(np.abs(forces))
         beam_L = np.max(positions) - np.min(positions)
         
-        v_scale, v_unit = smart_units(max_V, 'force')
-        x_scale, x_unit = smart_units(beam_L, 'length')
+        v_scale, v_unit = smart_units(max_V, 'force', self.units)
+        x_scale, x_unit = smart_units(beam_L, 'length', self.units)
         
         fig, ax = plt.subplots(figsize=fs, dpi=dpi)
         
@@ -410,18 +414,19 @@ class BeamVisualizer:
         ax.plot(0, 0, 'kx', markersize=12, label='Reference (0,0)')
         
         # Labels and formatting
-        ax.set_xlabel('z (mm)')
-        ax.set_ylabel('y (mm)')
+        len_u = self.units.length
+        ax.set_xlabel(f'z ({len_u})')
+        ax.set_ylabel(f'y ({len_u})')
         ax.set_title(title, fontsize=st.title_fontsize, weight='bold')
         ax.grid(True, alpha=st.grid_alpha)
         ax.set_aspect('equal', adjustable='datalim')
         
         # Add property text box - include units clearly
-        props_text = (f"Area: {props.A:.1f} mm²\n"
-                     f"Iy: {props.Iy:.2e} mm⁴\n"
-                     f"Iz: {props.Iz:.2e} mm⁴\n"
-                     f"y_top: {props.y_top:+.1f} mm\n"
-                     f"y_bot: {props.y_bottom:+.1f} mm")
+        props_text = (f"Area: {props.A:.1f} {len_u}²\n"
+                     f"Iy: {props.Iy:.2e} {len_u}⁴\n"
+                     f"Iz: {props.Iz:.2e} {len_u}⁴\n"
+                     f"y_top: {props.y_top:+.1f} {len_u}\n"
+                     f"y_bot: {props.y_bottom:+.1f} {len_u}")
         
         ax.text(1.05, 0.5, props_text, transform=ax.transAxes, 
                 bbox=dict(facecolor='white', alpha=0.5), verticalalignment='center')
@@ -605,7 +610,7 @@ class BeamVisualizer:
         ax_stack.set_xlim(-0.2, 1.2)
         ax_stack.set_ylim(-total_t/2 - 0.05*total_t, total_t/2 + 0.05*total_t)
         ax_stack.set_xticks([])
-        ax_stack.set_ylabel("Thickness (mm)", fontsize=st.label_fontsize, family='serif')
+        ax_stack.set_ylabel(f"Thickness ({self.units.length})", fontsize=st.label_fontsize, family='serif')
         ax_stack.set_title(f"Laminate Stack-up: {laminate.name}", fontsize=st.title_fontsize, weight='bold', pad=20)
         ax_stack.grid(axis='y', alpha=0.2, linestyle='-')
 
@@ -658,15 +663,19 @@ class BeamVisualizer:
         # Effective properties summary (Technical Specs Box)
         # Positioned relative to ax_info to ensure it stays within figure bounds
         props = laminate.get_effective_properties()
+        s_ref = max(abs(props['Ex']), abs(props['Ey']), abs(props['Eb']), abs(props['Gxy']))
+        s_scale, s_unit = smart_units(s_ref, 'stress', self.units)
+        if self.units.name == 'si_mm' and s_ref >= 1000.0:
+            s_scale, s_unit = 1000.0, 'GPa'
         summary_text = (f"LAMINATE TECHNICAL DATA\n"
                        f"=======================\n"
-                       f"Nominal Thickness: {total_t:6.3f} mm\n"
+                       f"Nominal Thickness: {total_t:6.3f} {self.units.length}\n"
                        f"Young's Moduli:\n"
-                       f"  Ex (Axial):   {props['Ex']/1000:7.1f} GPa\n"
-                       f"  Ey (Trans):   {props['Ey']/1000:7.1f} GPa\n"
-                       f"  Eb (Flex):    {props['Eb']/1000:7.1f} GPa\n"
+                       f"  Ex (Axial):   {props['Ex']/s_scale:7.1f} {s_unit}\n"
+                       f"  Ey (Trans):   {props['Ey']/s_scale:7.1f} {s_unit}\n"
+                       f"  Eb (Flex):    {props['Eb']/s_scale:7.1f} {s_unit}\n"
                        f"Shear Modulus:\n"
-                       f"  Gxy:          {props['Gxy']/1000:7.1f} GPa\n"
+                       f"  Gxy:          {props['Gxy']/s_scale:7.1f} {s_unit}\n"
                        f"Poisson's Ratio:\n"
                        f"  nu_xy:         {props['nu_xy']:7.3f}")
 

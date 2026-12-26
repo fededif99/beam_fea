@@ -49,7 +49,7 @@ class AnalysisEngine:
             self.solver._assemble_stiffness_matrix()
 
         # 2. Vector generation
-        F = load_case.create_force_vector(self.solver.mesh.num_dofs, self.solver.mesh)
+        F = load_case.create_force_vector(self.solver.mesh.num_dofs, self.solver.mesh, units=self.solver.units)
 
         # 3. Apply BCs & Solve
         K_bc, F_bc = bc_set.apply_to_system(self.solver.K_global, F)
@@ -82,7 +82,9 @@ class AnalysisEngine:
         if load_case is not None:
             if not load_case.has_mass_loads():
                 raise ValueError("load_case provided to solve_modal does not contain any LumpedMass loads.")
-            M_eff = load_case.apply_to_mass_matrix(self.solver.M_global.copy(), self.solver.mesh)
+            M_eff = load_case.apply_to_mass_matrix(
+                self.solver.M_global.copy(), self.solver.mesh, units=self.solver.units
+            )
 
         # 3. Solve
         frequencies, mode_shapes = self.solver.modal_solver.solve(

@@ -20,6 +20,7 @@ from .modal_analysis import ModalAnalysis
 from .visualizer import BeamVisualizer
 from .assembly import AssemblyEngine
 from .analysis import AnalysisEngine, AnalysisType
+from .units import UnitSystem, get_unit_system
 
 class BeamSolver:
     """
@@ -32,12 +33,14 @@ class BeamSolver:
     """
     
     def __init__(self, mesh: Mesh, material: Union[Material, PropertySet, List[PropertySet]],
-                 section: Optional[SectionProperties] = None, element_type: str = 'euler'):
+                 section: Optional[SectionProperties] = None, element_type: str = 'euler',
+                 units: Union[str, UnitSystem] = 'si_mm'):
         """
         Initialize beam solver.
         """
         self.mesh = mesh
         self.element_type = element_type.lower()
+        self.units = get_unit_system(units)
         
         # 1. Standardize properties into a unified PropertySet collector
         if isinstance(material, list):
@@ -54,7 +57,7 @@ class BeamSolver:
 
         # 2. Resolve and pre-calculate all element-wise properties
         if self.mesh and self.mesh.num_elements > 0:
-            self.properties.resolve(self.mesh.num_elements)
+            self.properties.resolve(self.mesh.num_elements, units=self.units)
 
         # System matrices
         self.K_global = None
@@ -71,7 +74,7 @@ class BeamSolver:
         self.static_solver = StaticAnalysis(use_sparse=True)
         self.modal_solver = ModalAnalysis()
         self.analysis_engine = AnalysisEngine(self)
-        self.visualizer = BeamVisualizer(mesh)
+        self.visualizer = BeamVisualizer(mesh, units=self.units)
         
         # State for reporting
         self.last_load_case = None
@@ -98,7 +101,7 @@ class BeamSolver:
         # 1. Property Coverage Validation
         # BeamSolver already calls self.properties.resolve() in __init__ which handles this
         if not self.properties._is_resolved:
-             self.properties.resolve(self.mesh.num_elements)
+             self.properties.resolve(self.mesh.num_elements, units=self.units)
 
         if bc_set is None:
             raise ValueError("No boundary conditions mapping (bc_set) provided for analysis.")

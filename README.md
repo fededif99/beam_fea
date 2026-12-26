@@ -20,7 +20,24 @@
 
 ## 📅 Version History
 
-### Latest Version: v1.1.2 *(2026-12-26)*
+### Latest Version: v1.2.0 *(2026-12-26)*
+
+- **Unit Systems (`beam_fea/units.py`)**: Added lightweight `UnitSystem` presets (`si_mm`, `si_m`, `imperial_in_lbf`, `imperial_in_kip`, `imperial_ft_lbf`), `convert_units()`, and `BeamSolver(..., units=...)` with zero runtime overhead.
+- **Materials, Composites & AISC Shapes**: Added `get_material(name, units=...)`, `Material.to_units()`, `Ply.to_units()`, `Laminate.to_units()`, automatic built-in material conversion with warnings in `PropertySet.resolve()`, and standard US wide-flange presets via `get_aisc_section('W8X31')`.
+- **Unit-Aware Loads, Plots & Reports**: Updated `LumpedMass`, `smart_units()`, `BeamVisualizer`, `diagrams.py`, `BeamReportGenerator`, and `BatchReportGenerator` to use active unit system scaling and labels.
+- **Tests**: Added `tests/test_units.py` verifying exact cross-system static and modal equivalence across all 5 presets (**199 passing**).
+
+```python
+from beam_fea import BeamSolver, Mesh, LoadCase, BoundaryConditionSet, get_material, get_aisc_section, convert_units
+
+L = convert_units(10, 'ft', 'in')  # 120 in
+mesh = Mesh.from_path([(0, 0), (L, 0)], elements_per_segment=10)
+mat = get_material('steel_a36', units='imperial_in_lbf')
+sec = get_aisc_section('W8X31', units='imperial_in_lbf')
+solver = BeamSolver(mesh, mat, sec, units='imperial_in_lbf')
+```
+
+### v1.1.2 *(2026-12-26)*
 
 - **Bugfix (Modal Mass Units)**: Converted all built-in `MATERIAL_LIBRARY` densities from `kg/mm³` (`e-6`) to dynamically consistent `tonne/mm³` (`e-9`) and scaled `LumpedMass` `m`/`Izz` from `kg`/`kg·mm²` to consistent `tonne`/`tonne·mm²` (`× 1e-3`) during mass matrix assembly (`materials.py`, `loads.py`), fixing the ~31.6× natural frequency error.
 - **Docs & Tests**: Aligned density unit labels across reports, examples, and `README.md` (`tonne/mm³`), and added closed-form modal frequency verification tests (**183 passing**).

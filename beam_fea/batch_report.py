@@ -55,7 +55,11 @@ class BatchReportGenerator:
         title = "# Batch Analysis Summary Report\n\n"
         gen_info = f"**Generated:** {datetime.now().strftime('%d-%m-%Y %H:%M:%S')}\n\n"
 
+        from .units import get_unit_system
+        u = getattr(self.solver, 'units', get_unit_system('si_mm'))
+
         model_info = "## 1. Model Information\n\n"
+        model_info += f"- **Unit System:** {u.name} ({u.length}, {u.force}, {u.stress})\n"
         model_info += f"- **Nodes:** {self.solver.mesh.num_nodes}\n"
         model_info += f"- **Elements:** {self.solver.mesh.num_elements}\n"
         model_info += f"- **Total Load Cases:** {len(self.summary)}\n\n"

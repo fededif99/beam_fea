@@ -1075,6 +1075,48 @@ def l_section(leg_vertical: float, leg_horizontal: float, thickness: float) -> S
     return LSection(leg_vertical, leg_horizontal, thickness).properties()
 
 
+# ---------------------------------------------------------------------------
+# Standard AISC W-Shape presets (nominal dimensions in inches: d, bf, tw, tf)
+# ---------------------------------------------------------------------------
+
+AISC_W_SHAPES = {
+    'W8X31':  (8.00,  7.995, 0.285, 0.435),
+    'W10X49': (9.98, 10.000, 0.340, 0.560),
+    'W12X26': (12.20, 6.490, 0.230, 0.380),
+    'W14X22': (13.70, 5.000, 0.230, 0.335),
+    'W16X36': (15.90, 6.985, 0.295, 0.430),
+    'W18X50': (18.00, 7.495, 0.355, 0.570),
+    'W21X62': (21.00, 8.240, 0.400, 0.615),
+    'W24X76': (23.90, 8.990, 0.440, 0.680),
+}
+
+
+def get_aisc_section(designation: str, units='imperial_in_lbf') -> SectionProperties:
+    """
+    Create a standard AISC wide-flange (W-shape) cross-section.
+
+    Dimensions are stored in inches and scaled automatically to the requested
+    ``units`` system length unit (default ``'imperial_in_lbf'``).
+    """
+    from .units import get_unit_system, convert_units
+
+    key = designation.strip().upper().replace(' ', '').replace('×', 'X').replace('-', '')
+    if key not in AISC_W_SHAPES:
+        available = ', '.join(sorted(AISC_W_SHAPES.keys()))
+        raise ValueError(f"AISC shape '{designation}' not found. Available: {available}")
+
+    u = get_unit_system(units)
+    d_in, bf_in, tw_in, tf_in = AISC_W_SHAPES[key]
+    scale = convert_units(1.0, 'in', u.length)
+    return IBeamSection(
+        flange_width=bf_in * scale,
+        total_height=d_in * scale,
+        web_thickness=tw_in * scale,
+        flange_thickness=tf_in * scale,
+        name=f"AISC {key}",
+    ).properties()
+
+
 if __name__ == "__main__":
     # Demonstration
     print("\n" + "="*70)

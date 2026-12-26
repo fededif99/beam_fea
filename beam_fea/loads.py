@@ -660,6 +660,7 @@ class LumpedMass(Load):
     m: float = 0.0
     Izz: float = 0.0
     apply_gravity: bool = False
+    is_consistent: bool = False
     
     def __post_init__(self):
         if self.node is not None and self.x is not None:
@@ -667,15 +668,22 @@ class LumpedMass(Load):
         if self.node is None and self.x is None:
             raise ValueError("Must specify either 'node' or 'x' for LumpedMass.")
 
-    def apply_to_force_vector(self, F: np.ndarray, mesh) -> np.ndarray:
+    def _to_consistent(self, units=None):
+        from .units import get_unit_system
+        u = get_unit_system(units)
+        factor = 1.0 if self.is_consistent else u.user_mass_to_consistent
+        return u, self.m * factor, self.Izz * factor
+
+    def apply_to_force_vector(self, F: np.ndarray, mesh, units=None) -> np.ndarray:
         """Apply gravity load if enabled."""
         if self.apply_gravity and self.m > 0:
-            weight_N = -self.m * 9.80665
+            u, m_consistent, _ = self._to_consistent(units)
+            weight = -m_consistent * u.gravity
             # Delegate to PointLoad internal logic
-            return PointLoad(node=self.node, x=self.x, fy=weight_N).apply_to_force_vector(F, mesh)
+            return PointLoad(node=self.node, x=self.x, fy=weight).apply_to_force_vector(F, mesh)
         return F
 
-    def apply_to_mass_matrix(self, M, mesh):
+    def apply_to_mass_matrix(self, M, mesh, units=None):
         """Apply mass and inertia to global mass matrix."""
         from scipy.sparse import issparse
         
@@ -694,9 +702,7 @@ class LumpedMass(Load):
             if dist[node_idx] > 1e-6:
                 warnings.warn(f"LumpedMass at x={self.x} moved to nearest node {node_idx} (x={coords[node_idx, 0]:.2f})", UserWarning, stacklevel=2)
         
-        # Convert kg / kg·mm² to consistent tonne / tonne·mm² (1 tonne = 1000 kg)
-        m_consistent = self.m * 1e-3
-        izz_consistent = self.Izz * 1e-3
+        _, m_consistent, izz_consistent = self._to_consistent(units)
         M[3 * node_idx, 3 * node_idx] += m_consistent
         M[3 * node_idx + 1, 3 * node_idx + 1] += m_consistent
         if izz_consistent > 0:
@@ -760,25 +766,30 @@ class LoadCase:
         ))
 
     def lumped_mass(self, node: Optional[int] = None, x: Optional[float] = None,
-                    m: float = 0.0, Izz: float = 0.0, apply_gravity: bool = False):
+                    m: float = 0.0, Izz: float = 0.0, apply_gravity: bool = False,
+                    is_consistent: bool = False):
         """Add a lumped mass to this load case."""
         self.loads.append(LumpedMass(
-            node=node, x=x, m=m, Izz=Izz, apply_gravity=apply_gravity
+            node=node, x=x, m=m, Izz=Izz, apply_gravity=apply_gravity,
+            is_consistent=is_consistent,
         ))
 
     def has_mass_loads(self) -> bool:
         """Check if load case contains any lumped masses."""
         return any(isinstance(ld, LumpedMass) for ld in self.loads)
 
-    def apply_to_mass_matrix(self, M, mesh):
+    def apply_to_mass_matrix(self, M, mesh, units=None):
         """
         Apply load properties that affect the global mass matrix.
         Modifies and returns M in-place.
         """
         for load in self.loads:
-            M = load.apply_to_mass_matrix(M, mesh)
+            if isinstance(load, LumpedMass):
+                M = load.apply_to_mass_matrix(M, mesh, units=units)
+            else:
+                M = load.apply_to_mass_matrix(M, mesh)
         return M
-    def create_force_vector(self, num_dofs: int, mesh) -> np.ndarray:
+    def create_force_vector(self, num_dofs: int, mesh, units=None) -> np.ndarray:
         """
         Create global force vector from all loads in this case.
         
@@ -788,6 +799,8 @@ class LoadCase:
             Total number of degrees of freedom
         mesh : Mesh
             Finite element mesh
+        units : str or UnitSystem, optional
+            Unit system used for gravity scaling of LumpedMass loads.
             
         Returns:
         --------
@@ -797,7 +810,10 @@ class LoadCase:
         F = np.zeros(num_dofs)
         
         for load in self.loads:
-            F = load.apply_to_force_vector(F, mesh)
+            if isinstance(load, LumpedMass):
+                F = load.apply_to_force_vector(F, mesh, units=units)
+            else:
+                F = load.apply_to_force_vector(F, mesh)
         
         return F
     
@@ -827,12 +843,12 @@ class LoadCombination:
         """
         self.load_cases.append((load_case, factor))
     
-    def create_force_vector(self, num_dofs: int, mesh) -> np.ndarray:
+    def create_force_vector(self, num_dofs: int, mesh, units=None) -> np.ndarray:
         """Create combined force vector."""
         F_combined = np.zeros(num_dofs)
         
         for load_case, factor in self.load_cases:
-            F_case = load_case.create_force_vector(num_dofs, mesh)
+            F_case = load_case.create_force_vector(num_dofs, mesh, units=units)
             F_combined += factor * F_case
         
         return F_combined
@@ -841,10 +857,10 @@ class LoadCombination:
         """Check if combination contains any lumped masses."""
         return any(lc.has_mass_loads() for lc, _ in self.load_cases)
 
-    def apply_to_mass_matrix(self, M, mesh):
+    def apply_to_mass_matrix(self, M, mesh, units=None):
         """Apply mass modifications, ignoring combination factors for mass matrix."""
         for load_case, _ in self.load_cases:
-            M = load_case.apply_to_mass_matrix(M, mesh)
+            M = load_case.apply_to_mass_matrix(M, mesh, units=units)
         return M
     
     def __str__(self):

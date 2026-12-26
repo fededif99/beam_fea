@@ -6,6 +6,15 @@ The format follows [Semantic Versioning](https://semver.org). Because `beam_fea/
 
 ---
 
+## [v1.2.0] - 2026-12-26
+
+- **Feature (Unit Systems)**: Added lightweight, zero-overhead `UnitSystem` preset module (`beam_fea/units.py`) with 5 dynamically consistent presets: `si_mm` (default), `si_m`, `imperial_in_lbf`, `imperial_in_kip`, and `imperial_ft_lbf`, plus `get_unit_system()` and `convert_units()` helper.
+- **Feature (Material & Laminate Scaling)**: Added `Material.to_units()`, `get_material(name, units=...)`, `Ply.to_units()`, and `Laminate.to_units()`; tagged built-in presets with `_unit_system='si_mm'`.
+- **Feature (Auto-Conversion & Safety Warnings)**: `PropertySet.resolve(..., units=...)` auto-converts tagged built-in materials when mismatched with the solver's unit system and warns on custom materials whose `E`/`rho` appear unscaled (`properties.py`).
+- **Feature (AISC W-Shapes)**: Added `AISC_W_SHAPES` and `get_aisc_section(designation, units=...)` for standard US wide-flange sections (`cross_sections.py`).
+- **Feature (Unit-Aware Loads & Reporting)**: Wired `units` through `BeamSolver(..., units=...)`, `AnalysisEngine`, `LumpedMass` (supporting `lbm`/`kg` and `is_consistent=True`), `ResultsEngine.verify_equilibrium()`, `smart_units()`, `BeamVisualizer`, `diagrams.py`, `BeamReportGenerator`, and `BatchReportGenerator` (also displaying total structural mass in `user_mass` units rather than raw consistent mass).
+- **Tests**: Added `tests/test_units.py` (16 tests verifying exact cross-system static/modal equivalence across all 5 presets, auto-conversion/warnings, Imperial `LumpedMass`, AISC shapes, `convert_units()`, `smart_units()`, and Imperial Markdown reports); total test suite: **199 passing**.
+
 ## [v1.1.2] - 2026-12-26
 
 - **Bugfix (Modal Mass Units)**: Converted all 20 built-in presets in `MATERIAL_LIBRARY` from `kg/mm³` (`e-6`) to dynamically consistent `tonne/mm³` (`e-9`) for the N–mm–s–tonne–MPa unit system (`materials.py`).

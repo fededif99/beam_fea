@@ -9,6 +9,7 @@ import numpy as np
 from typing import Dict, Optional, Union, List
 from .materials import Material
 from .cross_sections import SectionProperties
+from .units import UnitSystem, get_unit_system
 
 class PropertySet:
     """
@@ -44,6 +45,7 @@ class PropertySet:
         self._mat_map = {}
         self._sec_map = {}
         self._is_resolved = False
+        self.units = get_unit_system('si_mm')
 
         # Pre-calculated element arrays
         self.EA = None
@@ -77,12 +79,17 @@ class PropertySet:
         })
         self._is_resolved = False
 
-    def resolve(self, num_elements: int):
+    def resolve(self, num_elements: int, units: Union[str, UnitSystem] = 'si_mm'):
         """
         Pre-calculate mapping for all elements and validate coverage.
         
         Precedence: Later assignments in the set override earlier ones.
         """
+        import warnings
+
+        u = get_unit_system(units)
+        self.units = u
+
         self._mat_map = {}
         self._sec_map = {}
         
@@ -105,6 +112,41 @@ class PropertySet:
                     self._sec_map[eid] = section
         
         self.validate(num_elements)
+
+        # Auto-convert tagged built-in materials or warn on likely unscaled custom materials
+        converted_cache = {}
+        warned_auto_ids = set()
+        warned_unscaled_ids = set()
+        for i in range(num_elements):
+            mat = self._mat_map[i]
+            if isinstance(mat, Material):
+                mat_sys = getattr(mat, '_unit_system', None)
+                if mat_sys is not None and mat_sys != u.name:
+                    orig_id = id(mat)
+                    if orig_id not in converted_cache:
+                        converted_cache[orig_id] = mat.to_units(u, source_units=mat_sys)
+                    if orig_id not in warned_auto_ids:
+                        warnings.warn(
+                            f"Material '{mat.name}' was defined in '{mat_sys}' and automatically "
+                            f"converted to '{u.name}'. Pass get_material(..., units='{u.name}') "
+                            f"to silence this warning.",
+                            UserWarning,
+                        )
+                        warned_auto_ids.add(orig_id)
+                    self._mat_map[i] = converted_cache[orig_id]
+                elif mat_sys is None and u.name != 'si_mm' and id(mat) not in warned_unscaled_ids:
+                    looks_unscaled = (
+                        (u.name == 'imperial_in_kip' and mat.E > 1e5)
+                        or (u.name == 'si_m' and mat.E < 1e7)
+                        or (u.name in ('imperial_in_lbf', 'imperial_ft_lbf') and mat.rho < 1e-7)
+                    )
+                    if looks_unscaled:
+                        warnings.warn(
+                            f"Custom material '{mat.name}' (E={mat.E:.3g}, rho={mat.rho:.2e}) may not be "
+                            f"scaled for unit system '{u.name}' ({u.stress}, {u.density}).",
+                            UserWarning,
+                        )
+                        warned_unscaled_ids.add(id(mat))
         
         # Pre-calculate and cache element properties
         self.EA = np.zeros(num_elements)

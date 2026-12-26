@@ -90,62 +90,133 @@ DEFAULT_STYLE = PlotStyle()
 # Smart unit scaling
 # ---------------------------------------------------------------------------
 
-def smart_units(value_max: float, quantity: str) -> Tuple[float, str]:
+def smart_units(value_max: float, quantity: str, units=None) -> Tuple[float, str]:
     """
     Choose a human-readable scale factor and unit label for a given quantity.
 
     Parameters
     ----------
     value_max : float
-        Maximum absolute value of the quantity (in base SI units used by the
-        package: mm, N, N·mm, MPa).
+        Maximum absolute value of the quantity in the active unit system's
+        base units (defaults to ``'si_mm'``: mm, N, N·mm, MPa, N/mm).
     quantity : str
         One of ``'length'``, ``'force'``, ``'moment'``, ``'stress'``,
-        ``'udl'`` (distributed load, N/mm).
+        ``'udl'`` (distributed load).
+    units : str, UnitSystem, or None, optional
+        Active unit system preset (default ``'si_mm'``).
 
     Returns
     -------
     scale : float
         Multiply raw values by ``1/scale`` before plotting.
     label : str
-        Unit string for axis labels (e.g. ``'kN'``, ``'kN·m'``).
+        Unit string for axis labels (e.g. ``'kN'``, ``'kN·m'``, ``'kip·ft'``).
 
     Examples
     --------
-    >>> scale, label = smart_units(15000, 'length')   # => (1000, 'm')
-    >>> scale, label = smart_units(85000, 'force')    # => (1000, 'kN')
-    >>> scale, label = smart_units(5e7, 'moment')     # => (1e6, 'kN·m')
+    >>> scale, label = smart_units(15000, 'length')                    # => (1000, 'm')
+    >>> scale, label = smart_units(85000, 'force')                     # => (1000, 'kN')
+    >>> scale, label = smart_units(5e7, 'moment')                      # => (1e6, 'kN·m')
+    >>> scale, label = smart_units(24000, 'moment', 'imperial_in_lbf') # => (12000, 'kip·ft')
     """
+    from .units import get_unit_system
+
+    u = get_unit_system(units)
     abs_val = abs(value_max)
 
-    if quantity == 'length':
-        if abs_val >= 1_000:
-            return 1_000.0, 'm'
-        return 1.0, 'mm'
-
-    elif quantity == 'force':
-        if abs_val >= 1_000:
-            return 1_000.0, 'kN'
-        return 1.0, 'N'
-
-    elif quantity == 'moment':
-        if abs_val >= 1_000_000:
-            return 1_000_000.0, 'kN·m'
-        elif abs_val >= 1_000:
-            return 1_000.0, 'kN·mm'
-        return 1.0, 'N·mm'
-
-    elif quantity == 'stress':
-        return 1.0, 'MPa'
-
-    elif quantity == 'udl':
-        # N/mm  →  kN/m  (1 N/mm = 1 kN/m, so scale is 1 but label changes)
-        if abs_val >= 1:
-            return 1.0, 'kN/m'
-        return 1.0, 'N/mm'
-
-    else:
+    if u.name == 'si_mm':
+        if quantity == 'length':
+            return (1_000.0, 'm') if abs_val >= 1_000 else (1.0, 'mm')
+        if quantity == 'force':
+            return (1_000.0, 'kN') if abs_val >= 1_000 else (1.0, 'N')
+        if quantity == 'moment':
+            if abs_val >= 1_000_000:
+                return 1_000_000.0, 'kN·m'
+            if abs_val >= 1_000:
+                return 1_000.0, 'kN·mm'
+            return 1.0, 'N·mm'
+        if quantity == 'stress':
+            return 1.0, 'MPa'
+        if quantity == 'udl':
+            # N/mm → kN/m (1 N/mm = 1 kN/m)
+            return (1.0, 'kN/m') if abs_val >= 1 else (1.0, 'N/mm')
         return 1.0, ''
+
+    if u.name == 'si_m':
+        if quantity == 'length':
+            return (1_000.0, 'km') if abs_val >= 1_000 else (1.0, 'm')
+        if quantity == 'force':
+            return (1_000.0, 'kN') if abs_val >= 1_000 else (1.0, 'N')
+        if quantity == 'moment':
+            if abs_val >= 1_000_000:
+                return 1_000_000.0, 'MN·m'
+            if abs_val >= 1_000:
+                return 1_000.0, 'kN·m'
+            return 1.0, 'N·m'
+        if quantity == 'stress':
+            if abs_val >= 1e9:
+                return 1e9, 'GPa'
+            if abs_val >= 1e6:
+                return 1e6, 'MPa'
+            if abs_val >= 1e3:
+                return 1e3, 'kPa'
+            return 1.0, 'Pa'
+        if quantity == 'udl':
+            return (1_000.0, 'kN/m') if abs_val >= 1_000 else (1.0, 'N/m')
+        return 1.0, ''
+
+    if u.name == 'imperial_in_lbf':
+        if quantity == 'length':
+            return (12.0, 'ft') if abs_val >= 36.0 else (1.0, 'in')
+        if quantity == 'force':
+            return (1_000.0, 'kip') if abs_val >= 1_000.0 else (1.0, 'lbf')
+        if quantity == 'moment':
+            if abs_val >= 12_000.0:
+                return 12_000.0, 'kip·ft'
+            if abs_val >= 1_000.0:
+                return 1_000.0, 'kip·in'
+            return 1.0, 'lbf·in'
+        if quantity == 'stress':
+            return (1_000.0, 'ksi') if abs_val >= 1_000.0 else (1.0, 'psi')
+        if quantity == 'udl':
+            return (1_000.0 / 12.0, 'kip/ft') if abs_val >= 100.0 else (1.0, 'lbf/in')
+        return 1.0, ''
+
+    if u.name == 'imperial_in_kip':
+        if quantity == 'length':
+            return (12.0, 'ft') if abs_val >= 36.0 else (1.0, 'in')
+        if quantity == 'force':
+            return 1.0, 'kip'
+        if quantity == 'moment':
+            return (12.0, 'kip·ft') if abs_val >= 24.0 else (1.0, 'kip·in')
+        if quantity == 'stress':
+            return 1.0, 'ksi'
+        if quantity == 'udl':
+            return (1.0 / 12.0, 'kip/ft') if abs_val >= 0.1 else (1.0, 'kip/in')
+        return 1.0, ''
+
+    if u.name == 'imperial_ft_lbf':
+        if quantity == 'length':
+            return 1.0, 'ft'
+        if quantity == 'force':
+            return (1_000.0, 'kip') if abs_val >= 1_000.0 else (1.0, 'lbf')
+        if quantity == 'moment':
+            return (1_000.0, 'kip·ft') if abs_val >= 1_000.0 else (1.0, 'lbf·ft')
+        if quantity == 'stress':
+            return (1_000.0, 'ksf') if abs_val >= 1_000.0 else (1.0, 'psf')
+        if quantity == 'udl':
+            return (1_000.0, 'kip/ft') if abs_val >= 1_000.0 else (1.0, 'lbf/ft')
+        return 1.0, ''
+
+    # Generic fallback for any custom UnitSystem
+    fallback = {
+        'length': u.length,
+        'force': u.force,
+        'moment': u.moment,
+        'stress': u.stress,
+        'udl': u.udl,
+    }
+    return 1.0, fallback.get(quantity, '')
 
 
 if __name__ == "__main__":
